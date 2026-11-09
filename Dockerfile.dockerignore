@@ -1,0 +1,15 @@
+*
+!kernel/defconfig
+!rinit/bootstrap-selinux
+rinit/bootstrap-selinux/target
+rinit/bootstrap-selinux/.cargo
+!rinit/rinit
+rinit/rinit/target
+rinit/rinit/.cargo
+!rinit/rinitlib
+rinit/rinitlib/target
+rinit/rinitlib/.cargo
+!selinux/policy.cil
+!selinux/file_labels
+!tools/mktar.py
+!gpt/header

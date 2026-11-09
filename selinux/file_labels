@@ -1,0 +1,1 @@
+/sbin/rinit rinit:object_r:rinit_exec:s0
