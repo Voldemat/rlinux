@@ -58,16 +58,23 @@ RUN apk --no-cache add dosfstools mtools sfdisk qemu-img sbsigntool gettext-envs
 RUN --mount=type=bind,from=linux-build,source=/vmlinuz.efi,target=/vmlinuz.efi \
     --mount=type=bind,from=rootfs,source=/,target=/rootfs \
     --mount=type=bind,source=./gpt/header,target=/gpt-header \
+    --mount=type=secret,id=db_key,required=true \
+    --mount=type=bind,source=./secure-boot/keys/db.crt,target=/db.crt \
     truncate -s 64M esp.img && \
     mkfs.vfat -F 32 -n ESP esp.img && \
     mmd -i esp.img ::/EFI ::/EFI/BOOT && \
-    mcopy -i esp.img /vmlinuz.efi ::/EFI/BOOT/BOOTAA64.EFI && \
+    sbsign \
+        --key /run/secrets/db_key \
+        --cert /db.crt \
+        --output BOOTAA64.EFI \
+        /vmlinuz.efi && \
+    mcopy -i esp.img BOOTAA64.EFI ::/EFI/BOOT/BOOTAA64.EFI && \
     ROOTFS_BYTES=$(stat -c %s /rootfs/rootfs.img) && \
     ROOTFS_MB=$(( (ROOTFS_BYTES + 1048575) / 1048576 )) && \
     export ROOT_PARTITION_SIZE=$(( ROOTFS_MB * 2048 )) && \
     export ROOT_PARTITION_UUID="$ROOT_PARTUUID" && \
-    DISK_SIZE_MB=$(( 1 + 64 + ROOTFS_MB + 1 )) \
-        truncate -s ${ROOT_PARTITION_SIZE}M disk.raw && \
+    export DISK_SIZE_MB=$(( 1 + 64 + ROOTFS_MB + 1 )) && \
+    truncate -s ${DISK_SIZE_MB}M disk.raw && \
     envsubst < /gpt-header | \
         sfdisk --sector-size=512 --no-reread --no-tell-kernel disk.raw \
     && dd if=esp.img of=disk.raw bs=1M seek=1 conv=notrunc \

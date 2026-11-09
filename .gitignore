@@ -1,2 +1,7 @@
 extract_image.sh
 image.qcow2
+secure-boot/keys
+build.sh
+secure-boot/qemu-firmware/aarch64/AAVMF_VARS.fd
+secure-boot/qemu-firmware/aarch64/AAVMF_CODE.fd
+run-qemu-aarch64.sh

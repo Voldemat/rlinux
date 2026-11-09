@@ -13,3 +13,7 @@ rinit/rinitlib/.cargo
 !selinux/file_labels
 !tools/mktar.py
 !gpt/header
+!secure-boot/keys/db.crt
+!secure-boot/keys/PK.crt
+!secure-boot/keys/KEK.crt
+!secure-boot/keys/owner.guid
