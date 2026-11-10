@@ -1,5 +1,6 @@
 ARG ALPINE_VERSION=3.24.3
 ARG ROOT_PARTUUID=5d9a6b8e-2f4c-4c1e-9a3b-7e1f0c2d4b6a
+ARG VERITY_PARTUUID=b7e1bf1a-dbfe-4883-8796-8f7ba47b6c48
 
 FROM alpine:${ALPINE_VERSION} as linux-source
 ARG KERNEL_VERSION=7.3.1
@@ -18,7 +19,7 @@ RUN cd /usr/local/app/bootstrap-selinux && \
 FROM alpine:${ALPINE_VERSION} AS rootfs
 RUN echo "https://dl-cdn.alpinelinux.org/alpine/edge/testing" >> \
     /etc/apk/repositories && \
-    apk add --no-cache secilc openssl ima-evm-utils erofs-utils python3
+    apk add --no-cache secilc openssl ima-evm-utils erofs-utils python3 cryptsetup
 RUN mkdir -p \
     /rootfs/sbin \
     /rootfs/sdev \
@@ -32,29 +33,55 @@ RUN --mount=type=bind,source=./selinux/policy.cil,target=/policy.cil \
     --mount=type=bind,source=./tools/mktar.py,target=/mktar.py \
     secilc -o /rootfs/selinux/policy -f /dev/null /policy.cil && \
     python3 /mktar.py /rootfs /file_labels | \
-        mkfs.erofs --tar=f -T0 -L root rootfs.img
+        mkfs.erofs --tar=f -T0 -L root /rootfs.img && \
+    DATA_BYTES=$(stat -c %s /rootfs.img) && \
+    [ $(( DATA_BYTES % 4096 )) -eq 0 ] && \
+    DATA_BLOCKS=$(( DATA_BYTES / 4096 )) && \
+    SALT=e5164754c4374d0488c1ff486b004a38 && \
+    veritysetup format /rootfs.img /rootfs-verity.img \
+        --no-superblock \
+        --hash=blake2b-512 \
+        --data-block-size=4096 \
+        --hash-block-size=4096 \
+        --data-blocks=$DATA_BLOCKS \
+        --salt=$SALT \
+        --root-hash-file=/roothash && \
+    echo "DATA_BLOCKS=$DATA_BLOCKS" >> /verity.env && \
+    echo "SALT=$SALT" >> /verity.env && \
+    echo "ROOT_HASH=$(cat /roothash)" >> /verity.env
 
-FROM alpine:${ALPINE_VERSION} AS linux-build
+FROM alpine:${ALPINE_VERSION} AS linux-prebuild
 RUN apk --no-cache add make gcc lld llvm clang musl-dev linux-headers flex bison \
     elfutils-dev findutils coreutils diffutils perl openssl-dev
 WORKDIR /build
-ARG ROOT_PARTUUID
 ENV CC=clang
 ENV LLVM=1
 RUN --mount=type=bind,from=linux-source,source=/linux,target=/linux \
     --mount=type=bind,source=./kernel/defconfig,target=/tmp/.config \
     cp /tmp/.config .config && \
     printf '%s\n' \
-    "CONFIG_CMDLINE=\"root=PARTUUID=${ROOT_PARTUUID} rootfstype=erofs rootwait lockdown=confidentiality acpi_force_table_verification init=/sbin/bootstrap-selinux\"" \
+    'CONFIG_CMDLINE="<placeholder>"' \
     'CONFIG_CMDLINE_FORCE=y' >> .config && \
     make -C /linux O=/build olddefconfig && \
+    make -C /linux O=/build -j"$(nproc)" Image
+
+FROM linux-prebuild AS linux-build
+ARG ROOT_PARTUUID
+ARG VERITY_PARTUUID
+RUN --mount=type=bind,from=linux-source,source=/linux,target=/linux \
+    --mount=type=bind,from=rootfs,source=/verity.env,target=/verity.env \
+    . /verity.env && \
+    DM="root,,,ro,0 $((DATA_BLOCKS * 8)) verity 1 PARTUUID=${ROOT_PARTUUID} PARTUUID=${VERITY_PARTUUID} 4096 4096 ${DATA_BLOCKS} 0 blake2b-512 ${ROOT_HASH} ${SALT} 1 panic_on_corruption" && \
+    CMDLINE="dm-mod.create=\\\"${DM}\\\" dm-mod.waitfor=PARTUUID=${ROOT_PARTUUID},PARTUUID=${VERITY_PARTUUID} root=/dev/dm-0 rootfstype=erofs ro lockdown=confidentiality acpi_force_table_verification init=/sbin/bootstrap-selinux" && \
+    sed -i '/^CONFIG_CMDLINE=/d' .config && \
+    printf 'CONFIG_CMDLINE="%s"\n' "$CMDLINE" >> .config && \
     make -C /linux O=/build -j"$(nproc)" vmlinuz.efi && \
     mv arch/arm64/boot/vmlinuz.efi /vmlinuz.efi
 
 FROM alpine:${ALPINE_VERSION} AS image
+RUN apk --no-cache add dosfstools mtools sfdisk qemu-img sbsigntool gettext-envsubst
 ARG ROOT_PARTUUID
 ARG VERITY_PARTUUID
-RUN apk --no-cache add dosfstools mtools sfdisk qemu-img sbsigntool gettext-envsubst
 RUN --mount=type=bind,from=linux-build,source=/vmlinuz.efi,target=/vmlinuz.efi \
     --mount=type=bind,from=rootfs,source=/,target=/rootfs \
     --mount=type=bind,source=./gpt/header,target=/gpt-header \
@@ -71,15 +98,22 @@ RUN --mount=type=bind,from=linux-build,source=/vmlinuz.efi,target=/vmlinuz.efi \
     mcopy -i esp.img BOOTAA64.EFI ::/EFI/BOOT/BOOTAA64.EFI && \
     ROOTFS_BYTES=$(stat -c %s /rootfs/rootfs.img) && \
     ROOTFS_MB=$(( (ROOTFS_BYTES + 1048575) / 1048576 )) && \
+    VERITY_BYTES=$(stat -c %s /rootfs/rootfs-verity.img) && \
+    VERITY_MB=$(( (VERITY_BYTES + 1048575) / 1048576 )) && \
     export ROOT_PARTITION_SIZE=$(( ROOTFS_MB * 2048 )) && \
     export ROOT_PARTITION_UUID="$ROOT_PARTUUID" && \
-    export DISK_SIZE_MB=$(( 1 + 64 + ROOTFS_MB + 1 )) && \
+    export VERITY_START=$(( (1 + 64 + ROOTFS_MB) * 2048 )) && \
+    export VERITY_PARTITION_SIZE=$(( VERITY_MB * 2048 )) && \
+    export VERITY_PARTITION_UUID="$VERITY_PARTUUID" && \
+    export DISK_SIZE_MB=$(( 1 + 64 + ROOTFS_MB + VERITY_MB + 1 )) && \
     truncate -s ${DISK_SIZE_MB}M disk.raw && \
+    envsubst < /gpt-header | cat && \
     envsubst < /gpt-header | \
-        sfdisk --sector-size=512 --no-reread --no-tell-kernel disk.raw \
-    && dd if=esp.img of=disk.raw bs=1M seek=1 conv=notrunc \
-    && dd if=/rootfs/rootfs.img of=disk.raw bs=1M seek=65 conv=notrunc \
-    && qemu-img convert -c -O qcow2 disk.raw /image.qcow2
+        sfdisk --sector-size=512 --no-reread --no-tell-kernel disk.raw && \
+    dd if=esp.img of=disk.raw bs=1M seek=1 conv=notrunc && \
+    dd if=/rootfs/rootfs.img of=disk.raw bs=1M seek=65 conv=notrunc && \
+    dd if=/rootfs/rootfs-verity.img of=disk.raw bs=1M seek=$(( 1 + 64 + ROOTFS_MB )) conv=notrunc && \
+    qemu-img convert -c -O qcow2 disk.raw /image.qcow2
 
 FROM scratch AS out
 COPY --from=image /image.qcow2 /image.qcow2

@@ -1,3 +1,4 @@
 label: gpt
 start=2048, size=131072, type=U, name=ESP
 start=133120, size=${ROOT_PARTITION_SIZE}, type=L, uuid=${ROOT_PARTITION_UUID}, name=root
+start=${VERITY_START}, size=${VERITY_PARTITION_SIZE}, type=L, uuid=${VERITY_PARTITION_UUID}, name=root-verity
