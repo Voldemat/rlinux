@@ -17,3 +17,4 @@ rinit/rinitlib/.cargo
 !secure-boot/keys/PK.crt
 !secure-boot/keys/KEK.crt
 !secure-boot/keys/owner.guid
+!ipe/policy

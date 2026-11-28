@@ -4,8 +4,6 @@ fn init(logger: &mut rinitlib::logger::KernelLogger) -> Result<(), String> {
     rinitlib::mount_virtual_filesystem(c"/mnt", c"selinuxfs")
         .map_err(|e| format!("Failed to mount selinuxfs on /mnt: {}", e))?;
     logger.info("Mounted selinuxfs on /mnt");
-    std::fs::write("/mnt/enforce", "1")
-        .map_err(|e| format!("Failed to set selinux enforce mode: {}", e))?;
     let policy = std::fs::read("/selinux/policy")
         .map_err(|e| format!("Failed to read /selinux/policy: {}", e))?;
     std::fs::write("/mnt/load", policy)

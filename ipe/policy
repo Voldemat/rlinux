@@ -1,0 +1,5 @@
+policy_name=rlinux policy_version=0.0.1
+
+DEFAULT action=DENY
+
+op=EXECUTE dmverity_roothash=blake2b-512:${ROOT_HASH} action=ALLOW

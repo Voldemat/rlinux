@@ -58,8 +58,11 @@ ENV CC=clang
 ENV LLVM=1
 RUN --mount=type=bind,from=linux-source,source=/linux,target=/linux \
     --mount=type=bind,source=./kernel/defconfig,target=/tmp/.config \
+    --mount=type=bind,source=./ipe/policy,target=/tmp/ipe.policy \
     cp /tmp/.config .config && \
+    cp /tmp/ipe.policy /ipe.policy && \
     printf '%s\n' \
+    'CONFIG_IPE_BOOT_POLICY=/ipe.policy' \
     'CONFIG_CMDLINE="<placeholder>"' \
     'CONFIG_CMDLINE_FORCE=y' >> .config && \
     make -C /linux O=/build olddefconfig && \
@@ -74,6 +77,7 @@ RUN --mount=type=bind,from=linux-source,source=/linux,target=/linux \
     DM="root,,,ro,0 $((DATA_BLOCKS * 8)) verity 1 PARTUUID=${ROOT_PARTUUID} PARTUUID=${VERITY_PARTUUID} 4096 4096 ${DATA_BLOCKS} 0 blake2b-512 ${ROOT_HASH} ${SALT} 1 panic_on_corruption" && \
     CMDLINE="dm-mod.create=\\\"${DM}\\\" dm-mod.waitfor=PARTUUID=${ROOT_PARTUUID},PARTUUID=${VERITY_PARTUUID} root=/dev/dm-0 rootfstype=erofs ro lockdown=confidentiality acpi_force_table_verification init=/sbin/bootstrap-selinux" && \
     sed -i '/^CONFIG_CMDLINE=/d' .config && \
+    sed -i "s/\${ROOT_HASH}/${ROOT_HASH}/" /ipe.policy && \
     printf 'CONFIG_CMDLINE="%s"\n' "$CMDLINE" >> .config && \
     make -C /linux O=/build -j"$(nproc)" vmlinuz.efi && \
     mv arch/arm64/boot/vmlinuz.efi /vmlinuz.efi
