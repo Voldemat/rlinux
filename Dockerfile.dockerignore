@@ -1,5 +1,5 @@
 *
-!kernel/defconfig
+!kernel.defconfig
 !rinit/bootstrap-selinux
 rinit/bootstrap-selinux/target
 rinit/bootstrap-selinux/.cargo
@@ -12,9 +12,10 @@ rinit/rinitlib/.cargo
 !selinux/policy.cil
 !selinux/file_labels
 !tools/mktar.py
-!gpt/header
+!gpt.header
 !secure-boot/keys/db.crt
 !secure-boot/keys/PK.crt
 !secure-boot/keys/KEK.crt
 !secure-boot/keys/owner.guid
-!ipe/policy
+!ipe.policy
+!kernel-signing-keys.gpg

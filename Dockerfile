@@ -3,10 +3,15 @@ ARG ROOT_PARTUUID=5d9a6b8e-2f4c-4c1e-9a3b-7e1f0c2d4b6a
 ARG VERITY_PARTUUID=b7e1bf1a-dbfe-4883-8796-8f7ba47b6c48
 
 FROM alpine:${ALPINE_VERSION} as linux-source
+RUN apk add --no-cache gnupg xz
 ARG KERNEL_VERSION=7.3.1
-RUN mkdir /linux && \
-    wget -O - https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.1.tar.xz | \
-    tar -xJ -C /linux --strip-components=1
+RUN --mount=type=bind,source=./kernel-signing-keys.gpg,target=/keys.gpg \
+    URL=https://cdn.kernel.org/pub/linux/kernel/v${KERNEL_VERSION%%.*}.x/linux-${KERNEL_VERSION} && \
+    wget -O - "${URL}.tar.xz" | xz -d > linux.tar && \
+    wget -O /linux.tar.sign "${URL}.tar.sign" && \
+    gpgv --keyring /keys.gpg /linux.tar.sign /linux.tar && \
+    mkdir /linux && tar -xf /linux.tar -C /linux --strip-components=1 && \
+    rm /linux.tar /linux.tar.sign
 
 FROM rust:1.99.1-alpine AS rinit-build
 WORKDIR /usr/local/app/
@@ -57,8 +62,8 @@ WORKDIR /build
 ENV CC=clang
 ENV LLVM=1
 RUN --mount=type=bind,from=linux-source,source=/linux,target=/linux \
-    --mount=type=bind,source=./kernel/defconfig,target=/tmp/.config \
-    --mount=type=bind,source=./ipe/policy,target=/tmp/ipe.policy \
+    --mount=type=bind,source=./kernel.defconfig,target=/tmp/.config \
+    --mount=type=bind,source=./ipe.policy,target=/tmp/ipe.policy \
     cp /tmp/.config .config && \
     cp /tmp/ipe.policy /ipe.policy && \
     printf '%s\n' \
@@ -88,7 +93,7 @@ ARG ROOT_PARTUUID
 ARG VERITY_PARTUUID
 RUN --mount=type=bind,from=linux-build,source=/vmlinuz.efi,target=/vmlinuz.efi \
     --mount=type=bind,from=rootfs,source=/,target=/rootfs \
-    --mount=type=bind,source=./gpt/header,target=/gpt-header \
+    --mount=type=bind,source=./gpt.header,target=/gpt-header \
     --mount=type=secret,id=db_key,required=true \
     --mount=type=bind,source=./secure-boot/keys/db.crt,target=/db.crt \
     truncate -s 64M esp.img && \
