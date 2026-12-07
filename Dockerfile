@@ -13,13 +13,63 @@ RUN --mount=type=bind,source=./kernel-signing-keys.gpg,target=/keys.gpg \
     mkdir /linux && tar -xf /linux.tar -C /linux --strip-components=1 && \
     rm /linux.tar /linux.tar.sign
 
-FROM rust:1.99.1-alpine AS rinit-build
-WORKDIR /usr/local/app/
-COPY ./rinit ./
-RUN cd /usr/local/app/bootstrap-selinux && \
-    cargo build --release && \
-    cd /usr/local/app/rinit && \
+
+FROM alpine:${ALPINE_VERSION} AS linux-prebuild
+RUN apk --no-cache add make gcc lld llvm clang musl-dev linux-headers flex bison \
+    elfutils-dev findutils coreutils diffutils perl openssl-dev
+WORKDIR /build
+ENV CC=clang
+ENV LLVM=1
+RUN --mount=type=bind,from=linux-source,source=/linux,target=/linux \
+    --mount=type=bind,source=./kernel.defconfig,target=/tmp/.config \
+    --mount=type=bind,source=./ipe.policy,target=/tmp/ipe.policy \
+    cp /tmp/.config .config && \
+    cp /tmp/ipe.policy /ipe.policy && \
+    printf '%s\n' \
+    'CONFIG_IPE_BOOT_POLICY=/ipe.policy' \
+    'CONFIG_CMDLINE="<placeholder>"' \
+    'CONFIG_CMDLINE_FORCE=y' >> .config && \
+    make -C /linux O=/build olddefconfig && \
+    make -C /linux O=/build -j"$(nproc)" Image
+
+FROM rust:1.99.1-alpine AS bootstrap-selinux-build
+WORKDIR /usr/local/app/bootstrap-selinux
+COPY ./bin/init/bootstrap-selinux/Cargo.toml \
+     ./bin/init/bootstrap-selinux/Cargo.lock ./
+COPY ./bin/init/rinitlib/Cargo.toml \
+     ./bin/init/rinitlib/Cargo.lock /usr/local/app/rinitlib/
+RUN mkdir src && \
+    echo "fn main() {}" > ./src/main.rs && \
+    mkdir /usr/local/app/rinitlib/src && \
+    echo "fn main() {}" > /usr/local/app/rinitlib/src/lib.rs && \
     cargo build --release
+COPY ./bin/init/rinitlib/ /usr/local/app/rinitlib/
+COPY ./bin/init/bootstrap-selinux/ ./
+RUN cargo build --release && mv ./target/release/bootstrap-selinux /main
+
+FROM rust:1.99.1-alpine AS rinit-build
+WORKDIR /usr/local/app/rinit
+COPY ./bin/init/rinit/Cargo.toml \
+     ./bin/init/rinit/Cargo.lock ./
+COPY ./bin/init/rinitlib/Cargo.toml \
+     ./bin/init/rinitlib/Cargo.lock /usr/local/app/rinitlib/
+RUN mkdir src && \
+    echo "fn main() {}" > ./src/main.rs && \
+    mkdir /usr/local/app/rinitlib/src && \
+    echo "fn main() {}" > /usr/local/app/rinitlib/src/lib.rs && \
+    cargo build --release
+COPY ./bin/init/rinitlib/ /usr/local/app/rinitlib/
+COPY ./bin/init/rinit/ ./
+RUN cargo build --release && mv ./target/release/rinit /main
+
+FROM rust:1.99.1-alpine AS sshd-build
+WORKDIR /usr/local/app/
+COPY ./bin/sshd/Cargo.toml \
+     ./bin/sshd/Cargo.lock ./
+RUN mkdir src && echo "fn main() {}" > ./src/main.rs && \
+    cargo build --release
+COPY ./bin/sshd/ ./
+RUN cargo build --release && mv ./target/release/sshd /main
 
 FROM alpine:${ALPINE_VERSION} AS rootfs
 RUN echo "https://dl-cdn.alpinelinux.org/alpine/edge/testing" >> \
@@ -31,8 +81,9 @@ RUN mkdir -p \
     /rootfs/selinux \
     /rootfs/mnt && \
     mknod -m 600 /rootfs/sdev/kmsg c 1 11
-COPY --from=rinit-build /usr/local/app/bootstrap-selinux/target/release/bootstrap-selinux /rootfs/sbin/bootstrap-selinux
-COPY --from=rinit-build /usr/local/app/rinit/target/release/rinit /rootfs/sbin/rinit
+COPY --from=bootstrap-selinux-build /main /rootfs/sbin/bootstrap-selinux
+COPY --from=rinit-build /main /rootfs/sbin/rinit
+COPY --from=sshd-build /main /rootfs/sbin/sshd
 RUN --mount=type=bind,source=./selinux/policy.cil,target=/policy.cil \
     --mount=type=bind,source=./selinux/file_labels,target=/file_labels \
     --mount=type=bind,source=./tools/mktar.py,target=/mktar.py \
@@ -54,24 +105,6 @@ RUN --mount=type=bind,source=./selinux/policy.cil,target=/policy.cil \
     echo "DATA_BLOCKS=$DATA_BLOCKS" >> /verity.env && \
     echo "SALT=$SALT" >> /verity.env && \
     echo "ROOT_HASH=$(cat /roothash)" >> /verity.env
-
-FROM alpine:${ALPINE_VERSION} AS linux-prebuild
-RUN apk --no-cache add make gcc lld llvm clang musl-dev linux-headers flex bison \
-    elfutils-dev findutils coreutils diffutils perl openssl-dev
-WORKDIR /build
-ENV CC=clang
-ENV LLVM=1
-RUN --mount=type=bind,from=linux-source,source=/linux,target=/linux \
-    --mount=type=bind,source=./kernel.defconfig,target=/tmp/.config \
-    --mount=type=bind,source=./ipe.policy,target=/tmp/ipe.policy \
-    cp /tmp/.config .config && \
-    cp /tmp/ipe.policy /ipe.policy && \
-    printf '%s\n' \
-    'CONFIG_IPE_BOOT_POLICY=/ipe.policy' \
-    'CONFIG_CMDLINE="<placeholder>"' \
-    'CONFIG_CMDLINE_FORCE=y' >> .config && \
-    make -C /linux O=/build olddefconfig && \
-    make -C /linux O=/build -j"$(nproc)" Image
 
 FROM linux-prebuild AS linux-build
 ARG ROOT_PARTUUID
