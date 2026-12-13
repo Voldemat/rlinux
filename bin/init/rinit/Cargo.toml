@@ -5,3 +5,4 @@ edition = "2024"
 
 [dependencies]
 rinitlib = { path = "../rinitlib" }
+serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
