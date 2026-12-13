@@ -1,0 +1,56 @@
+ssh:
+  server_id:
+    type: standard
+    value: SSH-2.0-rlinux-sshd
+  methods:
+  - PublicKey
+  auth_rejection_timeout: 3s
+  auth_rejection_time_initial: 0s
+
+  host_key_paths:
+  - /host/keys/4dccc3d8-17f2-4ac8-b505-d8bee58872bd-ed25519
+  host_certificate_paths:
+  - /host/certs/4dccc3d8-17f2-4ac8-b505-d8bee58872bd-ed25519.pub
+  limits:
+    rekey_write_limit: 1073741824
+    rekey_read_limit: 1073741824
+    rekey_time_limit: 1h
+
+  window_size: 2097152
+  maximum_packet_size: 32768
+  channel_buffer_size: 100
+  event_buffer_size: 10
+
+  prefered:
+    kex:
+    - curve25519-sha256
+    - curve25519-sha256@libssh.org
+    key_algorithms:
+    - ssh-ed25519
+    cipher:
+    - chacha20-poly1305@openssh.com
+    mac:
+    - hmac-sha2-512-etm@openssh.com
+    - hmac-sha2-256-etm@openssh.com
+    compression:
+    - none
+
+  max_auth_attempts: 3
+  inactivity_timeout: 10m
+  keepalive_interval: 30s
+  keepalive_max: 5
+  nodelay: true
+
+otp:
+  step_duration: 30s
+  length: 6
+  max_attempts: 3
+
+users:
+- username: oracle
+  otp_secret_path: /users/oracle/otp_secret
+  key_paths:
+  - /users/oracle/keys/ed25519
+
+bind_addresses:
+- "0.0.0.0:22"

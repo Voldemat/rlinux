@@ -1,0 +1,82 @@
+flush ruleset
+
+table inet filter {
+    chain input   {
+        type filter hook input priority filter
+        policy drop
+    }
+    chain forward {
+        type filter hook forward priority filter
+        policy drop
+    }
+    chain output {
+        type filter hook output priority filter
+        policy drop
+    }
+}
+
+table arp filter {
+    chain input  {
+        type filter hook input priority filter
+        policy drop
+        iifname "out0" \
+            arp htype 1 \
+            arp ptype ip \
+            arp hlen 6 \
+            arp plen 4 \
+            arp operation { request, reply } accept
+    }
+    chain output {
+        type filter hook output priority filter
+        policy drop
+        oifname "out0" \
+            arp htype 1 \
+            arp ptype ip \
+            arp hlen 6 \
+            arp plen 4 \
+            arp operation { request, reply } accept
+    }
+}
+
+table bridge filter {
+    chain input   {
+        type filter hook input priority filter
+        policy drop
+    }
+    chain forward {
+        type filter hook forward priority filter
+        policy drop
+    }
+    chain output {
+        type filter hook output priority filter
+        policy drop
+    }
+}
+
+table netdev early {
+  chain ingress {
+    type filter hook ingress devices = { loopback, out0 } priority 0
+    policy drop
+
+    iifname "out0" ether type arp accept
+    iifname "out0" meta l4proto tcp tcp dport 22 accept
+    iifname "out0" icmpv6 type {
+        nd-neighbor-solicit,
+        nd-neighbor-advert,
+        nd-router-advert
+    } accept
+  }
+
+  chain egress {
+    type filter hook egress devices = { loopback, out0 } priority 0
+    policy drop
+
+    oifname "out0" ether type arp accept
+    oifname "out0" icmpv6 type {
+        nd-neighbor-solicit,
+        nd-neighbor-advert,
+        nd-router-solicit
+    } accept
+    oifname "out0" meta l4proto tcp tcp sport 22 accept
+  }
+}

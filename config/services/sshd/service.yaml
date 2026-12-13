@@ -1,0 +1,114 @@
+name: sshd
+kind: service
+restart_conditions:
+  filesystem:
+    on_change:
+    - /etc/sshd/config
+spec:
+  chroot: /mnt/something
+  seccomp:
+    default_action: kill_process
+    arch: [aarch64]
+    flags: [tsync]
+    rules:
+    - action: allow
+      syscalls: [read, write, close, epoll_pwait, epoll_ctl, futex]
+    - action: allow
+      syscalls: [socket]
+      args:
+      - { index: 0, op: eq, value: 2 }
+    - action: allow
+      syscalls: [socket]
+      args:
+      - { index: 0, op: eq, value: 10 }
+  cgroup:
+    cpu:
+      weight: 1
+      max:
+        quota: 50ms
+        period: 100ms
+    cpuset:
+      cpus: "0-1"
+      mems: "0"
+    memory:
+      low: 32M
+      high: 192M
+      max: 256M
+      swap_max: 0
+      oom_group: true
+    pids:
+      max: 10
+    io:
+      weight: 1
+      max:
+      - device: "254:0"
+        rbps: 20M
+        wbps: max
+  namespaces:
+    mount:
+      mounts:
+      - source: procfs
+        target: /proc
+        fstype: procfs
+        mountflags:
+        - MS_REMOUNT
+        - MS_BIND
+        - MS_SHARED
+        - MS_PRIVATE
+        - MS_SLAVE
+        - MS_UNBINDABLE
+        - MS_MOVE
+        - MS_DIRSYNC
+        - MS_LAZYTIME
+        - MS_MANDLOCK
+        - MS_NOATIME
+        - MS_NODEV
+        - MS_NODIRATIME
+        - MS_NOEXEC
+        - MS_NOSUID
+        - MS_RDONLY
+        - MS_REC
+        - MS_RELATIME
+        - MS_SILENT
+        - MS_STRICTATIME
+        - MS_SYNCHRONOUS
+        - MS_NOSYMFOLLOW
+        data: null
+    net:
+      enable: true
+      interfaces:
+      - name: eth0
+        type: veth
+        spec:
+          host:
+            addr: 10.0.0.1
+            name: veth-sshd
+          local:
+            addr: 10.0.0.2
+            name: eth0
+    pid:
+      enable: true
+    ipc:
+      enable: true
+    uts:
+      enable: true
+      hostname: sshd
+      domainname: sshd
+    user:
+      enable: true
+      uidMap:
+        hostFirstId: 1000
+        localFirstId: 0
+        size: 1
+      gidMap:
+        hostFirstId: 1000
+        localFirstId: 1
+        size: 1
+    cgroup:
+      enable: true
+    time:
+      enable: true
+      offsets:
+      - clock_id: monotonic | boottime
+        offset_s: 1
+        offset_ns: 1
