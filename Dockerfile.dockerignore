@@ -12,8 +12,6 @@ bin/init/rinitlib/.cargo
 !bin/sshd
 bin/sshd/target
 bin/sshd/.cargo
-!selinux/policy.cil
-!selinux/file_labels
 !tools/mktar.py
 !gpt.header
 !secure-boot/keys/db.crt

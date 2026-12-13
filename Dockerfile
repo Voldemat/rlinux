@@ -90,8 +90,8 @@ COPY --from=rinit-build /main /rootfs/sbin/rinit
 COPY --from=sshd-build /main /rootfs/sbin/sshd
 COPY ./config/rinit.yaml /rootfs/rinit.yaml
 COPY ./config/services/sshd/service.yaml /rootfs/etc/services/sshd.yaml
-RUN --mount=type=bind,source=./selinux/policy.cil,target=/policy.cil \
-    --mount=type=bind,source=./selinux/file_labels,target=/file_labels \
+RUN --mount=type=bind,source=./config/selinux/policy.cil,target=/policy.cil \
+    --mount=type=bind,source=./config/selinux/file_labels,target=/file_labels \
     --mount=type=bind,source=./tools/mktar.py,target=/mktar.py \
     secilc -o /rootfs/selinux/policy -f /dev/null /policy.cil && \
     python3 /mktar.py /rootfs /file_labels | \
