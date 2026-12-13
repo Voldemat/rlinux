@@ -38,8 +38,7 @@ fn main() {
         match rinitlib::logger::KernelLogger::new("bootstrap-selinux") {
             Ok(l) => l,
             Err(e) => {
-                println!("Failed to open kernel logger: {}", e);
-                return;
+                std::process::exit(e.raw_os_error().unwrap_or(255));
             }
         };
     logger.info(&format!("env: {:?}", std::env::vars()));

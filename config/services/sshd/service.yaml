@@ -40,10 +40,12 @@ spec:
       max: 10
     io:
       weight: 1
-      max:
+      devices:
       - device: "254:0"
+        weight: 200
         rbps: 20M
         wbps: max
+        riops: 1000
   namespaces:
     mount:
       mounts:

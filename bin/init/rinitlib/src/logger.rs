@@ -44,8 +44,24 @@ impl KernelLogger {
     }
 
     fn println(&mut self, level: KernelLogLevel, message: &str) {
-        let _ = self.file.write_all(
-            format!("<{}>[{}] {}\n", level, self.name, message).as_bytes(),
-        );
+        const MAX_PAYLOAD: usize = 900;
+        for line in message.lines() {
+            let mut rest = line;
+            loop {
+                let mut cut = rest.len().min(MAX_PAYLOAD);
+                while !rest.is_char_boundary(cut) {
+                    cut -= 1;
+                }
+                let (chunk, tail) = rest.split_at(cut);
+                let _ = self.file.write_all(
+                    format!("<{}>[{}] {}\n", level, self.name, chunk)
+                        .as_bytes(),
+                );
+                if tail.is_empty() {
+                    break;
+                }
+                rest = tail;
+            }
+        }
     }
 }

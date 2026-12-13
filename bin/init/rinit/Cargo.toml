@@ -6,3 +6,6 @@ edition = "2024"
 [dependencies]
 rinitlib = { path = "../rinitlib" }
 serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
+humantime-serde = { version = "1.1.1", default-features = false, features = [] }
+yaml_serde = { version = "0.10.7", default-features = false, features = ["std"] }
+cidr = { version = "0.3.2", default-features = false, features = ["std", "serde"] }

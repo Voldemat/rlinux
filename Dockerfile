@@ -42,7 +42,8 @@ RUN mkdir src && \
     echo "fn main() {}" > ./src/main.rs && \
     mkdir /usr/local/app/rinitlib/src && \
     echo "fn main() {}" > /usr/local/app/rinitlib/src/lib.rs && \
-    cargo build --release
+    cargo build --release && \
+    cargo clean --release -p bootstrap-selinux -p rinitlib
 COPY ./bin/init/rinitlib/ /usr/local/app/rinitlib/
 COPY ./bin/init/bootstrap-selinux/ ./
 RUN cargo build --release && mv ./target/release/bootstrap-selinux /main
@@ -57,7 +58,8 @@ RUN mkdir src && \
     echo "fn main() {}" > ./src/main.rs && \
     mkdir /usr/local/app/rinitlib/src && \
     echo "fn main() {}" > /usr/local/app/rinitlib/src/lib.rs && \
-    cargo build --release
+    cargo build --release && \
+    cargo clean --release -p rinit -p rinitlib
 COPY ./bin/init/rinitlib/ /usr/local/app/rinitlib/
 COPY ./bin/init/rinit/ ./
 RUN cargo build --release && mv ./target/release/rinit /main
@@ -66,7 +68,8 @@ FROM rust:1.99.1-alpine AS sshd-build
 WORKDIR /usr/local/app/
 COPY ./bin/sshd/Cargo.toml \
      ./bin/sshd/Cargo.lock ./
-RUN mkdir src && echo "fn main() {}" > ./src/main.rs && \
+RUN mkdir src && \
+    echo "fn main() {}" > ./src/main.rs && \
     cargo build --release
 COPY ./bin/sshd/ ./
 RUN cargo build --release && mv ./target/release/sshd /main
@@ -79,11 +82,14 @@ RUN mkdir -p \
     /rootfs/sbin \
     /rootfs/sdev \
     /rootfs/selinux \
+    /rootfs/etc \
     /rootfs/mnt && \
     mknod -m 600 /rootfs/sdev/kmsg c 1 11
 COPY --from=bootstrap-selinux-build /main /rootfs/sbin/bootstrap-selinux
 COPY --from=rinit-build /main /rootfs/sbin/rinit
 COPY --from=sshd-build /main /rootfs/sbin/sshd
+COPY ./config/rinit.yaml /rootfs/rinit.yaml
+COPY ./config/services/sshd/service.yaml /rootfs/etc/services/sshd.yaml
 RUN --mount=type=bind,source=./selinux/policy.cil,target=/policy.cil \
     --mount=type=bind,source=./selinux/file_labels,target=/file_labels \
     --mount=type=bind,source=./tools/mktar.py,target=/mktar.py \

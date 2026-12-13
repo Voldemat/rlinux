@@ -143,6 +143,10 @@
 (allow kernel rinit (process (transition noatsecure rlimitinh siginh share)))
 (allow rinit rinit_exec (file (entrypoint read execute map)))
 
+(type rinit_conf)
+(allow rinit rinit_conf (file (open read getattr)))
+(allow rinit rinit_conf (dir (open read getattr search)))
+
 (user kernel)
 (role kernel)
 (type kernel)

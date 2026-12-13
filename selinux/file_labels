@@ -1,1 +1,5 @@
 /sbin/rinit rinit:object_r:rinit_exec:s0
+/rinit.yaml rinit:object_r:rinit_conf:s0
+/etc rinit:object_r:rinit_conf:s0
+/etc/services rinit:object_r:rinit_conf:s0
+/etc/services/sshd.yaml rinit:object_r:rinit_conf:s0
