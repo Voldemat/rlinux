@@ -1,6 +1,10 @@
 mod config;
+mod context;
+mod reaper;
 
-fn init(logger: &mut rinitlib::logger::KernelLogger) -> Result<(), String> {
+async fn init(
+    logger: std::sync::Arc<tokio::sync::Mutex<rinitlib::logger::KernelLogger>>,
+) -> Result<(), String> {
     let conf: config::Config = std::fs::OpenOptions::new()
         .read(true)
         .open("/rinit.yaml")
@@ -10,7 +14,7 @@ fn init(logger: &mut rinitlib::logger::KernelLogger) -> Result<(), String> {
                 format!("Failed to parse yaml from /rinit.yaml: {}", e)
             })
         })?;
-    logger.info("Loaded /rinit.yaml config");
+    logger.lock().await.info("Loaded /rinit.yaml config");
     let units = std::fs::read_dir(&conf.unit_file_dir)
         .map_err(|e| {
             format!(
@@ -41,19 +45,51 @@ fn init(logger: &mut rinitlib::logger::KernelLogger) -> Result<(), String> {
                 })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    logger.info(&format!("{:?}", units));
+    logger.lock().await.info(&format!("{:?}", units));
+    let ctx = context::Context {
+        config: std::sync::Arc::new(conf),
+        logger: logger.clone(),
+    };
+    let mut group = tokio::task::JoinSet::<Result<(), String>>::new();
+    group.spawn(reaper::main(ctx.clone()));
+    for (index, e) in group
+        .join_all()
+        .await
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, v)| v.err().map(|e| (index, e)))
+    {
+        logger
+            .lock()
+            .await
+            .error(&format!("Task {index} failed with error: {e}"))
+    }
     Ok(())
 }
 
 fn main() {
-    let mut logger = match rinitlib::logger::KernelLogger::new("rinit") {
-        Ok(l) => l,
+    let logger = match rinitlib::logger::KernelLogger::new("rinit") {
+        Ok(l) => std::sync::Arc::new(tokio::sync::Mutex::new(l)),
         Err(e) => {
             std::process::exit(e.raw_os_error().unwrap_or(255));
         }
     };
-    if let Err(e) = init(&mut logger) {
-        logger.error(&e);
+    let rt = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            if let Ok(mut l) = logger.try_lock() {
+                l.error(&format!("Failed to build tokio runtime: {e}"));
+            }
+            rinitlib::loop_forever()
+        }
+    };
+    if let Err(e) = rt.block_on(init(logger.clone()))
+        && let Ok(mut l) = logger.try_lock()
+    {
+        l.error(&format!("init exited: {}", e))
     };
     rinitlib::loop_forever();
 }

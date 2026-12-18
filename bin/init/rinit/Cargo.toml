@@ -9,3 +9,5 @@ serde = { version = "1.0.229", default-features = false, features = ["std", "der
 humantime-serde = { version = "1.1.1", default-features = false, features = [] }
 yaml_serde = { version = "0.10.7", default-features = false, features = ["std"] }
 cidr = { version = "0.3.2", default-features = false, features = ["std", "serde"] }
+tokio = { version = "1.54.2", default-features = false, features = ["io-uring", "rt-multi-thread", "signal", "time", "sync"] }
+futures = { version = "0.3.34", default-features = false, features = []}
