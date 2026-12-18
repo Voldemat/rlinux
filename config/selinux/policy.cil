@@ -131,11 +131,11 @@
 (userrole rinit rinit)
 (userlevel rinit (s0))
 (userrange rinit ((s0) (s0)))
-(allow rinit self (process (transition)))
 (allow rinit kernel (fd (use)))
 (allow rinit kernel (dir (search)))
-(allow rinit self (process (signal)))
 (allow rinit kernel (chr_file (open read write)))
+(allow rinit self (process (transition signal getsched fork)))
+(allow rinit self (unix_stream_socket (create read write getattr)))
 (context rinit_ctx (rinit rinit rinit ((s0) (s0))))
 
 (type rinit_exec)
