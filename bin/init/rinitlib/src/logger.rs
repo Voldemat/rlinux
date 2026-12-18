@@ -1,5 +1,6 @@
 use std::io::Write;
 
+#[derive(Debug)]
 pub struct KernelLogger {
     pub file: std::fs::File,
     pub name: &'static str,
