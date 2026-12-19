@@ -1,2 +1,4 @@
 #[derive(Debug, serde::Deserialize)]
-pub struct CgroupNamespace {}
+#[serde(deny_unknown_fields)]
+pub struct CgroupNamespace {
+}

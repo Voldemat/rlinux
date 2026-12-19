@@ -1,8 +1,8 @@
-name: sshd
+name: sshd.monitor
 kind: service
 spec:
   exec:
-    path: /bin/sshd
+    path: /sbin/sshd
     args: []
     env: {}
   chroot: null
@@ -10,26 +10,14 @@ spec:
     aarch64:
       default_action: kill_process
       rules_action: allow
-      rules:
-      - action: allow
-        syscalls: [read, write, close, epoll_pwait, epoll_ctl, futex]
-      - action: allow
-        syscalls: [socket]
-        args:
-        - { index: 0, len: dword, op: eq, value: 2 }
-      - action: allow
-        syscalls: [socket]
-        args:
-        - { index: 0, len: dword, op: eq, value: 10 }
+      rules: []
   cgroup:
     cpu:
       weight: 1
       max:
         quota: 50ms
         period: 100ms
-    cpuset:
-      cpus: "0-1"
-      mems: "0"
+    cpuset: false
     memory:
       low: 32M
       high: 192M
@@ -37,80 +25,14 @@ spec:
       swap_max: 0
       oom_group: true
     pids:
-      max: 10
-    io:
-      weight: 1
-      devices:
-      - device: "254:0"
-        weight: 200
-        rbps: 20M
-        wbps: max
-        riops: 1000
+      max: 1
+    io: false
   namespaces:
-    mount:
-      mounts:
-      - source: procfs
-        target: /proc
-        fstype: procfs
-        mountflags:
-        - MS_REMOUNT
-        - MS_BIND
-        - MS_SHARED
-        - MS_PRIVATE
-        - MS_SLAVE
-        - MS_UNBINDABLE
-        - MS_MOVE
-        - MS_DIRSYNC
-        - MS_LAZYTIME
-        - MS_MANDLOCK
-        - MS_NOATIME
-        - MS_NODEV
-        - MS_NODIRATIME
-        - MS_NOEXEC
-        - MS_NOSUID
-        - MS_RDONLY
-        - MS_REC
-        - MS_RELATIME
-        - MS_SILENT
-        - MS_STRICTATIME
-        - MS_SYNCHRONOUS
-        - MS_NOSYMFOLLOW
-        data: null
-    net:
-      enable: true
-      interfaces:
-      - name: eth0
-        type: veth
-        spec:
-          host:
-            addr: 10.0.0.1
-            name: veth-sshd
-          local:
-            addr: 10.0.0.2
-            name: eth0
-    pid:
-      enable: true
-    ipc:
-      enable: true
-    uts:
-      enable: true
-      hostname: sshd
-      domainname: sshd
-    user:
-      enable: true
-      uid_map:
-        host_first_id: 1000
-        local_first_id: 0
-        size: 1
-      gid_map:
-        host_first_id: 1000
-        local_first_id: 1
-        size: 1
-    cgroup:
-      enable: true
-    time:
-      enable: true
-      offsets:
-      - clock_id: monotonic
-        offset_s: 1
-        offset_ns: 1
+    mount: false
+    net: false
+    pid: false
+    ipc: false
+    uts: false
+    user: false
+    cgroup: false
+    time: false

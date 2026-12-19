@@ -7,6 +7,7 @@ pub struct IdMap {
 }
 
 #[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct UserNamespace {
     pub uid_map: IdMap,
     pub gid_map: IdMap,

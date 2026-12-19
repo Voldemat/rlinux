@@ -28,6 +28,7 @@ pub struct TimeOffset {
 }
 
 #[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TimeNamespace {
     pub offsets: Vec<TimeOffset>,
 }
