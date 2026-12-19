@@ -4,12 +4,14 @@ pub enum VethEndAddr {
 }
 
 #[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct VethEndConf {
     pub addr: cidr::IpCidr,
     pub name: String,
 }
 
 #[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct VethInterfaceSpec {
     pub host: VethEndConf,
     pub local: VethEndConf,
@@ -22,6 +24,7 @@ pub enum InterfaceSpec {
 }
 
 #[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Interface {
     pub name: String,
     #[serde(flatten)]
@@ -32,4 +35,3 @@ pub struct Interface {
 pub struct NetNamespace {
     pub interfaces: Vec<Interface>,
 }
-

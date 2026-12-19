@@ -8,4 +8,3 @@ pub struct MemoryLimits {
     #[serde(default)]
     pub oom_group: bool,
 }
-

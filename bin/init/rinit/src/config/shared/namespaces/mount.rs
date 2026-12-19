@@ -1,4 +1,3 @@
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
 #[allow(non_camel_case_types)]
 #[repr(u64)]
@@ -40,4 +39,3 @@ pub struct MountSpec {
 pub struct MountNamespace {
     pub mounts: Vec<MountSpec>,
 }
-

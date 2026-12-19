@@ -1,11 +1,11 @@
 name: sshd
 kind: service
-restart_conditions:
-  filesystem:
-    on_change:
-    - /etc/sshd/config
 spec:
-  chroot: /mnt/something
+  exec:
+    path: /bin/sshd
+    args: []
+    env: {}
+  chroot: null
   seccomp:
     aarch64:
       default_action: kill_process
@@ -98,19 +98,19 @@ spec:
       domainname: sshd
     user:
       enable: true
-      uidMap:
-        hostFirstId: 1000
-        localFirstId: 0
+      uid_map:
+        host_first_id: 1000
+        local_first_id: 0
         size: 1
-      gidMap:
-        hostFirstId: 1000
-        localFirstId: 1
+      gid_map:
+        host_first_id: 1000
+        local_first_id: 1
         size: 1
     cgroup:
       enable: true
     time:
       enable: true
       offsets:
-      - clock_id: monotonic | boottime
+      - clock_id: monotonic
         offset_s: 1
         offset_ns: 1
