@@ -7,20 +7,20 @@ restart_conditions:
 spec:
   chroot: /mnt/something
   seccomp:
-    default_action: kill_process
-    arch: [aarch64]
-    flags: [tsync]
-    rules:
-    - action: allow
-      syscalls: [read, write, close, epoll_pwait, epoll_ctl, futex]
-    - action: allow
-      syscalls: [socket]
-      args:
-      - { index: 0, op: eq, value: 2 }
-    - action: allow
-      syscalls: [socket]
-      args:
-      - { index: 0, op: eq, value: 10 }
+    aarch64:
+      default_action: kill_process
+      rules_action: allow
+      rules:
+      - action: allow
+        syscalls: [read, write, close, epoll_pwait, epoll_ctl, futex]
+      - action: allow
+        syscalls: [socket]
+        args:
+        - { index: 0, len: dword, op: eq, value: 2 }
+      - action: allow
+        syscalls: [socket]
+        args:
+        - { index: 0, len: dword, op: eq, value: 10 }
   cgroup:
     cpu:
       weight: 1

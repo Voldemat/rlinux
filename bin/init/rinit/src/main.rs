@@ -1,6 +1,9 @@
+mod actors;
 mod config;
 mod context;
 mod reaper;
+mod seccomp;
+mod shared;
 
 async fn init(
     logger: std::sync::Arc<tokio::sync::Mutex<rinitlib::logger::KernelLogger>>,
@@ -15,54 +18,27 @@ async fn init(
             })
         })?;
     logger.lock().await.info("Loaded /rinit.yaml config");
-    let units = std::fs::read_dir(&conf.unit_file_dir)
-        .map_err(|e| {
-            format!(
-                "Failed to read unit_file_dir {}: {}",
-                conf.unit_file_dir.display(),
-                e
-            )
-        })?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Failed to read dir entry: {}", e))?
-        .into_iter()
-        .map(|entry| {
-            std::fs::OpenOptions::new()
-                .read(true)
-                .open(entry.path())
-                .map_err(|e| {
-                    format!("Failed to read {}: {}", entry.path().display(), e)
-                })
-                .and_then(|reader| {
-                    yaml_serde::from_reader::<_, config::unit::Unit>(reader)
-                        .map_err(|e| {
-                            format!(
-                                "Failed to parse yaml from {}: {}",
-                                entry.path().display(),
-                                e
-                            )
-                        })
-                })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    logger.lock().await.info(&format!("{:?}", units));
     let ctx = context::Context {
         config: std::sync::Arc::new(conf),
         logger: logger.clone(),
     };
     let mut group = tokio::task::JoinSet::<Result<(), String>>::new();
     group.spawn(reaper::main(ctx.clone()));
-    for (index, e) in group
-        .join_all()
-        .await
-        .into_iter()
-        .enumerate()
-        .filter_map(|(index, v)| v.err().map(|e| (index, e)))
-    {
-        logger
-            .lock()
-            .await
-            .error(&format!("Task {index} failed with error: {e}"))
+    group.spawn(actors::main(ctx.clone()));
+    while let Some(join_result) = group.join_next().await {
+        match join_result {
+            Ok(task_result) => match task_result {
+                Ok(()) => {}
+                Err(task_error) => logger
+                    .lock()
+                    .await
+                    .error(&format!("Task failed with error: {task_error}")),
+            },
+            Err(join_error) => logger
+                .lock()
+                .await
+                .error(&format!("Task failed with error: {join_error}")),
+        }
     }
     Ok(())
 }
