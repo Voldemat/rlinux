@@ -24,26 +24,6 @@ pub async fn create_cgroup(
         service_name.replace(".", "/")
     ));
     tokio::fs::create_dir_all(&cgroup_path).await?;
-    let (_, results) = unsafe {
-        async_scoped::TokioScope::scope_and_collect(|scope| {
-            if let Some(cpu) = &conf.cpu {
-                scope.spawn(controllers::cpu::configure(
-                    cgroup_path.join("cpu").to_string_lossy().to_string(),
-                    cpu,
-                ));
-            };
-            if let Some(memory) = &conf.memory {
-                scope.spawn(controllers::memory::configure(
-                    cgroup_path.join("memory").to_string_lossy().to_string(),
-                    memory,
-                ));
-            };
-        })
-        .await
-    };
-    results
-        .into_iter()
-        .flatten()
-        .collect::<std::io::Result<()>>()?;
+    controllers::configure(conf, &cgroup_path).await?;
     Ok(cgroup_path)
 }

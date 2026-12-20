@@ -1,2 +1,36 @@
 pub mod cpu;
 pub mod memory;
+pub mod pids;
+
+pub async fn configure(
+    conf: &crate::config::shared::cgroup::Cgroup,
+    cgroup_path: &std::path::Path,
+) -> std::io::Result<()> {
+    let (_, results) = unsafe {
+        async_scoped::TokioScope::scope_and_collect(|scope| {
+            if let Some(c_cpu) = &conf.cpu {
+                scope.spawn(cpu::configure(
+                    cgroup_path.join("cpu").to_string_lossy().to_string(),
+                    c_cpu,
+                ));
+            };
+            if let Some(c_memory) = &conf.memory {
+                scope.spawn(memory::configure(
+                    cgroup_path.join("memory").to_string_lossy().to_string(),
+                    c_memory,
+                ));
+            };
+            if let Some(c_pids) = &conf.pids {
+                scope.spawn(pids::configure(
+                    cgroup_path.join("pids").to_string_lossy().to_string(),
+                    c_pids,
+                ));
+            };
+        })
+        .await
+    };
+    results
+        .into_iter()
+        .flatten()
+        .collect::<std::io::Result<()>>()
+}
