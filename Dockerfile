@@ -119,7 +119,7 @@ RUN --mount=type=bind,from=linux-source,source=/linux,target=/linux \
     --mount=type=bind,from=rootfs,source=/verity.env,target=/verity.env \
     . /verity.env && \
     DM="root,,,ro,0 $((DATA_BLOCKS * 8)) verity 1 PARTUUID=${ROOT_PARTUUID} PARTUUID=${VERITY_PARTUUID} 4096 4096 ${DATA_BLOCKS} 0 blake2b-512 ${ROOT_HASH} ${SALT} 1 panic_on_corruption" && \
-    CMDLINE="dm-mod.create=\\\"${DM}\\\" dm-mod.waitfor=PARTUUID=${ROOT_PARTUUID},PARTUUID=${VERITY_PARTUUID} root=/dev/dm-0 rootfstype=erofs ro lockdown=confidentiality acpi_force_table_verification init=/sbin/bootstrap-selinux" && \
+    CMDLINE="dm-mod.create=\\\"${DM}\\\" dm-mod.waitfor=PARTUUID=${ROOT_PARTUUID},PARTUUID=${VERITY_PARTUUID} root=/dev/dm-0 rootfstype=erofs ro lockdown=confidentiality acpi_force_table_verification init=/sbin/bootstrap-selinux audit=1" && \
     sed -i '/^CONFIG_CMDLINE=/d' .config && \
     sed -i "s/\${ROOT_HASH}/${ROOT_HASH}/" /ipe.policy && \
     printf 'CONFIG_CMDLINE="%s"\n' "$CMDLINE" >> .config && \

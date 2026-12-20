@@ -147,6 +147,11 @@
 (allow rinit rinit_conf (file (open read getattr)))
 (allow rinit rinit_conf (dir (open read getattr search)))
 
+(type mnt)
+(allow kernel mnt (dir (search getattr mounton)))
+(allow rinit mnt (dir (search getattr mounton)))
+(allow rinit self (capability (sys_admin)))
+
 (user kernel)
 (role kernel)
 (type kernel)
@@ -166,6 +171,15 @@
 (fsuse xattr erofs kernel_ctx)
 (fsuse xattr ext4 kernel_ctx)
 (roleallow kernel rinit)
+
+(type cgroup)
+(roletype kernel cgroup)
+(context cgroup_ctx (kernel kernel cgroup ((s0) (s0))))
+(genfscon cgroup2 / cgroup_ctx)
+(allow cgroup cgroup (filesystem (associate)))
+(allow rinit cgroup (filesystem (mount unmount)))
+(allow rinit cgroup (dir (search setattr getattr open read write add_name remove_name create rmdir)))
+(allow rinit cgroup (file (open read write getattr)))
 
 (sidcontext kernel kernel_ctx)
 (sidcontext security kernel_ctx)

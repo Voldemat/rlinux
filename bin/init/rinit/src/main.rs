@@ -2,7 +2,6 @@ mod actors;
 mod config;
 mod context;
 mod reaper;
-mod seccomp;
 mod shared;
 
 async fn init(

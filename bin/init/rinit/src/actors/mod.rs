@@ -1,36 +1,4 @@
-pub struct Actor {
-    context: super::context::Context,
-    config: crate::config::unit::Unit,
-}
-
-impl Actor {
-    pub fn new(
-        context: super::context::Context,
-        unit: crate::config::unit::Unit,
-    ) -> Self {
-        Self {
-            context,
-            config: unit,
-        }
-    }
-
-    pub async fn main(self) -> Result<(), String> {
-        let crate::config::unit::UnitSpec::Service(unit) = self.config.spec
-        else {
-            return Err(
-                "Only service units are supported right now".to_string()
-            );
-        };
-        let program = crate::seccomp::build_program(&unit.seccomp)
-            .map_err(|e| format!("Failed to build seccomp program: {e}"))?;
-        self.context
-            .logger
-            .lock()
-            .await
-            .info(&format!("Created seccomp program: {:?}", program));
-        Ok(())
-    }
-}
+pub mod actor;
 
 pub async fn main(ctx: crate::context::Context) -> Result<(), String> {
     ctx.logger.lock().await.info("Actors task started");
@@ -70,7 +38,7 @@ pub async fn main(ctx: crate::context::Context) -> Result<(), String> {
 
     let mut group = tokio::task::JoinSet::<Result<(), String>>::new();
     for unit in units {
-        group.spawn(Actor::new(ctx.clone(), unit).main());
+        group.spawn(actor::Actor::new(ctx.clone(), unit).main());
     }
     for e in group.join_all().await.into_iter().filter_map(|r| r.err()) {
         ctx.logger

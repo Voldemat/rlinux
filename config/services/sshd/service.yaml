@@ -1,4 +1,4 @@
-name: sshd.monitor
+name: sshd
 kind: service
 spec:
   exec:
@@ -17,7 +17,9 @@ spec:
       max:
         quota: 50ms
         period: 100ms
-    cpuset: false
+        burst: null
+      uclamp: null
+      idle: false
     memory:
       low: 32M
       high: 192M
@@ -26,6 +28,7 @@ spec:
       oom_group: true
     pids:
       max: 1
+    cpuset: false
     io: false
   namespaces:
     mount: false
