@@ -25,6 +25,9 @@ spec:
       high: 192M
       max: 256M
       swap_max: 0
+      swap_high: 0
+      zswap_max: null
+      zswap_writeback: null
       oom_group: true
     pids:
       max: 1

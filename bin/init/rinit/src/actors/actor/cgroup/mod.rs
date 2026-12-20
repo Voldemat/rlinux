@@ -1,71 +1,5 @@
-pub async fn configure_cpu_controller(
-    cgroup_cpu_path: String,
-    conf: &crate::config::shared::cgroup::cpu::CpuLimits,
-) -> std::io::Result<()> {
-    let mut group = tokio::task::JoinSet::<std::io::Result<()>>::new();
-    if let Some(weight) = conf.weight {
-        group.spawn(cg_write(
-            cgroup_cpu_path.clone() + ".weight",
-            weight.to_string(),
-        ));
-    };
-    if let Some(max) = &conf.max {
-        group.spawn(cg_write(
-            cgroup_cpu_path.clone() + ".max",
-            format!("{} {}", max.quota.as_micros(), max.period.as_micros()),
-        ));
-        if let Some(burst) = max.burst {
-            group.spawn(cg_write(
-                cgroup_cpu_path.clone() + ".max.burst",
-                burst.as_micros().to_string(),
-            ));
-        }
-    };
-    group.spawn(cg_write(
-        cgroup_cpu_path + ".idle",
-        if conf.idle { b"1" } else { b"0" },
-    ));
-    group.join_all().await.into_iter().collect()
-}
-
-fn build_subtree_control_string(
-    conf: &crate::config::shared::cgroup::Cgroup,
-) -> String {
-    let mut parts = Vec::<&str>::new();
-    if conf.cpu.is_some() {
-        parts.push("+cpu");
-    };
-    if conf.cpuset.is_some() {
-        parts.push("+cpuset");
-    };
-    if conf.pids.is_some() {
-        parts.push("+pids");
-    };
-    if conf.memory.is_some() {
-        parts.push("+memory");
-    };
-    if conf.io.is_some() {
-        parts.push("+io");
-    };
-    parts.join(" ")
-}
-
-async fn cg_write(
-    path: impl AsRef<std::path::Path>,
-    value: impl AsRef<[u8]>,
-) -> std::io::Result<()> {
-    let mut f = tokio::fs::OpenOptions::new()
-        .write(true)
-        .open(&path)
-        .await
-        .map_err(|e| {
-            std::io::Error::new(
-                e.kind(),
-                format!("Failed to open file {}: {e}", path.as_ref().display()),
-            )
-        })?;
-    tokio::io::AsyncWriteExt::write_all(&mut f, value.as_ref()).await
-}
+pub mod controllers;
+pub mod utils;
 
 pub async fn create_cgroup(
     service_name: &str,
@@ -82,8 +16,8 @@ pub async fn create_cgroup(
         ),
     )
     .await?;
-    let subtree_control = build_subtree_control_string(conf);
-    cg_write("/mnt/cgroup.subtree_control", &subtree_control).await?;
+    let subtree_control = utils::build_subtree_control_string(conf);
+    utils::cg_write("/mnt/cgroup.subtree_control", &subtree_control).await?;
 
     let cgroup_path = std::path::PathBuf::from(format!(
         "/mnt/{}",
@@ -93,9 +27,15 @@ pub async fn create_cgroup(
     let (_, results) = unsafe {
         async_scoped::TokioScope::scope_and_collect(|scope| {
             if let Some(cpu) = &conf.cpu {
-                scope.spawn(configure_cpu_controller(
+                scope.spawn(controllers::cpu::configure(
                     cgroup_path.join("cpu").to_string_lossy().to_string(),
                     cpu,
+                ));
+            };
+            if let Some(memory) = &conf.memory {
+                scope.spawn(controllers::memory::configure(
+                    cgroup_path.join("memory").to_string_lossy().to_string(),
+                    memory,
                 ));
             };
         })
