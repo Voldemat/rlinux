@@ -1,5 +1,6 @@
 pub mod logger;
-pub use libc;
+pub use linux_raw_sys;
+pub use syscalls;
 
 pub fn loop_forever() -> ! {
     loop {
@@ -11,30 +12,31 @@ pub fn mount_virtual_filesystem(
     target: &std::ffi::CStr,
     fstype: &std::ffi::CStr,
 ) -> Result<(), std::io::Error> {
-    let status = unsafe {
-        libc::mount(
-            std::ptr::null(),
-            target.as_ptr(),
-            fstype.as_ptr(),
-            libc::MS_NOEXEC
-                | libc::MS_NODEV
-                | libc::MS_NOATIME
-                | libc::MS_NOSUID,
-            std::ptr::null(),
+    unsafe {
+        syscalls::syscall5(
+            syscalls::Sysno::mount,
+            0,
+            target.as_ptr() as usize,
+            fstype.as_ptr() as usize,
+            (linux_raw_sys::general::MS_NOEXEC
+                | linux_raw_sys::general::MS_NODEV
+                | linux_raw_sys::general::MS_NOATIME
+                | linux_raw_sys::general::MS_NOSUID) as usize,
+            0,
         )
-    };
-    if status != 0 {
-        Err(std::io::Error::last_os_error())
-    } else {
-        Ok(())
     }
+    .map(|_| ())
+    .map_err(|e| std::io::Error::from_raw_os_error(e.into_raw()))
 }
 
 pub fn unmount(target: &std::ffi::CStr) -> Result<(), std::io::Error> {
-    let status = unsafe { libc::umount(target.as_ptr()) };
-    if status != 0 {
-        Err(std::io::Error::last_os_error())
-    } else {
-        Ok(())
+    unsafe {
+        syscalls::syscall2(
+            syscalls::Sysno::umount2,
+            target.as_ptr() as usize,
+            0 as usize,
+        )
     }
+    .map(|_| ())
+    .map_err(|e| std::io::Error::from_raw_os_error(e.into_raw()))
 }

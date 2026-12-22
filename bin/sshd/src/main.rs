@@ -3,16 +3,19 @@ mod server;
 
 #[cfg(target_os = "linux")]
 fn landlock_init() -> Result<(), landlock::RulesetError> {
+    use landlock::Compatible;
+    use landlock::RulesetAttr;
+    use landlock::RestrictSelfAttr;
     let abi = landlock::ABI::V10;
     let status = landlock::Ruleset::default()
         .set_compatibility(landlock::CompatLevel::HardRequirement)
-        .handle_access(landlock::AccessFs::from_all(abi))?
-        .handle_access(landlock::AccessNet::from_all(abi))?
-        .scope(landlock::Scope::from_all(abi))?
+        .handle_access(<landlock::AccessFs as landlock::Access>::from_all(abi))?
+        .handle_access(<landlock::AccessNet as landlock::Access>::from_all(abi))?
+        .scope(<landlock::Scope as landlock::Access>::from_all(abi))?
         .create()?
         .all_threads(true)?
         .restrict_self()?;
-    assert_eq!(status.ruleset, RulesetStatus::FullyEnforced);
+    assert_eq!(status.ruleset, landlock::RulesetStatus::FullyEnforced);
     Ok(())
 }
 

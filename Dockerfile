@@ -90,6 +90,7 @@ COPY --from=rinit-build /main /rootfs/sbin/rinit
 COPY --from=sshd-build /main /rootfs/sbin/sshd
 COPY ./config/rinit.yaml /rootfs/rinit.yaml
 COPY ./config/services/sshd/service.yaml /rootfs/etc/services/sshd.yaml
+COPY ./config/services/sshd/config.yaml /rootfs/etc/sshd/config.yaml
 RUN --mount=type=bind,source=./config/selinux/policy.cil,target=/policy.cil \
     --mount=type=bind,source=./config/selinux/file_labels,target=/file_labels \
     --mount=type=bind,source=./tools/mktar.py,target=/mktar.py \

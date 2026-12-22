@@ -3,7 +3,7 @@ kind: service
 spec:
   exec:
     path: /sbin/sshd
-    args: []
+    args: [/etc/sshd/config.yaml]
     env: {}
   chroot: null
   seccomp:
@@ -30,7 +30,7 @@ spec:
       zswap_writeback: null
       oom_group: true
     pids:
-      max: 1
+      max: 10
     cpuset: false
     io: false
   namespaces:

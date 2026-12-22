@@ -4,3 +4,4 @@
 /etc/services rinit:object_r:rinit_conf:s0
 /etc/services/sshd.yaml rinit:object_r:rinit_conf:s0
 /mnt rinit:object_r:mnt:s0
+/sbin/sshd rinit:object_r:sshd_exec:s0

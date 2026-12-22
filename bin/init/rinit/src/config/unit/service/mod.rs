@@ -7,7 +7,7 @@ use crate::config::shared::{
 pub struct Service {
     pub exec: Exec,
     pub chroot: Option<std::path::PathBuf>,
-    pub cgroup: Cgroup,
-    pub seccomp: Seccomp,
+    pub cgroup: Option<Cgroup>,
+    pub seccomp: Option<Seccomp>,
     pub namespaces: Namespaces,
 }

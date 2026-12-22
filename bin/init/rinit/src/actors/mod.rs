@@ -38,7 +38,7 @@ pub async fn main(ctx: crate::context::Context) -> Result<(), String> {
 
     let mut group = tokio::task::JoinSet::<Result<(), String>>::new();
     for unit in units {
-        group.spawn(actor::Actor::new(ctx.clone(), unit).main());
+        group.spawn(actor::main(ctx.clone(), unit));
     }
     for e in group.join_all().await.into_iter().filter_map(|r| r.err()) {
         ctx.logger

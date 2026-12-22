@@ -136,6 +136,7 @@
 (allow rinit kernel (chr_file (open read write)))
 (allow rinit self (process (transition signal getsched fork)))
 (allow rinit self (unix_stream_socket (create read write getattr)))
+(allow rinit self (fifo_file (getattr read write ioctl)))
 (context rinit_ctx (rinit rinit rinit ((s0) (s0))))
 
 (type rinit_exec)
@@ -170,6 +171,7 @@
 (context kernel_ctx (kernel kernel kernel ((s0) (s0))))
 (fsuse xattr erofs kernel_ctx)
 (fsuse xattr ext4 kernel_ctx)
+(fsuse task pipefs kernel_ctx)
 (roleallow kernel rinit)
 
 (type cgroup)
@@ -192,3 +194,22 @@
 (sidcontext netmsg kernel_ctx)
 (sidcontext node kernel_ctx)
 (sidcontext devnull kernel_ctx)
+
+(type sshd)
+(type sshd_exec)
+(roletype rinit sshd)
+
+(allow rinit sshd_exec (file (getattr open read execute map)))
+(allow rinit sshd (process (transition noatsecure rlimitinh siginh)))
+(typetransition rinit sshd_exec process sshd)
+
+(allow sshd sshd_exec (file (entrypoint getattr open read execute map)))
+(allow sshd rinit (process (sigchld)))
+(allow sshd rinit (fd (use)))
+(allow sshd rinit (fifo_file (write append getattr ioctl)))
+(allow sshd kernel (fd (use)))
+(allow sshd kernel (chr_file (read write getattr ioctl)))
+(allow sshd self (fifo_file (getattr read write ioctl)))
+(allow rinit sshd (process (signal sigkill)))
+(allow sshd self (process (getsched fork)))
+(allow sshd kernel (dir (search getattr)))
