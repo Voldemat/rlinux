@@ -210,8 +210,14 @@ pub async fn main(
         tokio::io::BufReader::new(logs_reader),
     );
     while let Some(line) = lines.next_line().await.map_err(|e| e.to_string())? {
-        ctx.logger.lock().await.info(&format!("[{}] {line}", config.name));
-    };
-    ctx.logger.lock().await.info(&format!("[{}] exited", config.name));
+        ctx.logger
+            .lock()
+            .await
+            .info(&format!("[{}] {line}", config.name));
+    }
+    ctx.logger
+        .lock()
+        .await
+        .info(&format!("[{}] exited", config.name));
     Ok(())
 }
