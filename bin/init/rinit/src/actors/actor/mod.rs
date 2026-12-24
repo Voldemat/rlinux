@@ -1,5 +1,3 @@
-use futures::{FutureExt, TryFutureExt};
-
 pub mod cgroup;
 pub mod child;
 pub mod namespaces;
@@ -22,7 +20,7 @@ async fn build_cgroup(
     unit_name: &str,
     conf: Option<&crate::config::shared::cgroup::Cgroup>,
 ) -> Result<Option<std::os::fd::OwnedFd>, String> {
-    let cgroup_path =
+    let result =
         futures::future::OptionFuture::from(conf.map(async |cgroup| {
             cgroup::create_cgroup(unit_name, cgroup)
                 .await
@@ -30,57 +28,10 @@ async fn build_cgroup(
         }))
         .await
         .transpose()?;
-    ctx.logger.lock().await.info(&format!(
-        "Create cgroup: {:?}",
-        cgroup_path.as_ref().map(|p| p.display())
-    ));
-    futures::future::OptionFuture::from(cgroup_path.map(async |cpath| {
-        tokio::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(
-                (rinitlib::linux_raw_sys::general::O_CLOEXEC
-                    | rinitlib::linux_raw_sys::general::O_DIRECTORY)
-                    as i32,
-            )
-            .open(cpath)
-            .and_then(|file| file.into_std().map(|f| Ok(f.into())))
-            .await
-            .map_err(|e| format!("Failed to open cgroup path fd: {e}"))
-    }))
-    .await
-    .transpose()
-}
-
-pub struct Pipes {
-    pub ready_reader: tokio::net::unix::pipe::Receiver,
-    pub ready_writer: std::os::fd::OwnedFd,
-    pub go_reader: std::os::fd::OwnedFd,
-    pub go_writer: tokio::net::unix::pipe::Sender,
-    pub err_reader: tokio::net::unix::pipe::Receiver,
-    pub err_writer: std::os::fd::OwnedFd,
-    pub logs_reader: tokio::net::unix::pipe::Receiver,
-    pub logs_writer: std::os::fd::OwnedFd,
-}
-
-fn build_pipes() -> Result<Pipes, String> {
-    let (ready_reader, ready_writer) = pipes::create_read_pipe()
-        .map_err(|e| format!("Failed to create ready read pipe: {e}"))?;
-    let (go_reader, go_writer) = pipes::create_write_pipe()
-        .map_err(|e| format!("Failed to create go write pipe: {e}"))?;
-    let (err_reader, err_writer) = pipes::create_read_pipe()
-        .map_err(|e| format!("Failed to create err read pipe: {e}"))?;
-    let (logs_reader, logs_writer) = pipes::create_read_pipe()
-        .map_err(|e| format!("Failed to create logs read pipe: {e}"))?;
-    Ok(Pipes {
-        ready_reader,
-        ready_writer,
-        go_reader,
-        go_writer,
-        err_reader,
-        err_writer,
-        logs_reader,
-        logs_writer,
-    })
+    if result.is_some() {
+        ctx.logger.lock().await.info("Created cgroup");
+    };
+    Ok(result)
 }
 
 fn build_clone3_flags(
@@ -96,40 +47,15 @@ fn build_clone3_flags(
     flags
 }
 
-pub async fn main(
-    ctx: crate::context::Context,
-    config: crate::config::unit::Unit,
-) -> Result<(), String> {
-    let crate::config::unit::UnitSpec::Service(unit) = &config.spec else {
-        return Err("Only service units are supported right now".to_string());
-    };
-    let program = build_seccomp(unit.seccomp.as_ref())?;
-    ctx.logger
-        .lock()
-        .await
-        .info(&format!("Created seccomp program: {:?}", program));
-    let cgroup_fd =
-        build_cgroup(&ctx, &config.name, unit.cgroup.as_ref()).await?;
-    let pipes = build_pipes()?;
-    let child_args = child::ChildArgs {
-        pipes: child::ChildPipes {
-            ready_writer: std::os::fd::AsRawFd::as_raw_fd(&pipes.ready_writer),
-            ready_reader: std::os::fd::AsRawFd::as_raw_fd(&pipes.ready_reader),
-            go_writer: std::os::fd::AsRawFd::as_raw_fd(&pipes.go_writer),
-            go_reader: std::os::fd::AsRawFd::as_raw_fd(&pipes.go_reader),
-            err_writer: std::os::fd::AsRawFd::as_raw_fd(&pipes.err_writer),
-            err_reader: std::os::fd::AsRawFd::as_raw_fd(&pipes.err_reader),
-            logs_writer: std::os::fd::AsRawFd::as_raw_fd(&pipes.logs_writer),
-        },
-        exec: (&unit.exec).try_into().map_err(|e| {
-            format!("Failed to convert exec config to child exec args: {e}")
-        })?,
-    };
-    let _signals_guard = signals::SignalsBlockGuard::new()
+fn clone3(
+    service: &crate::config::unit::service::Service,
+    cgroup_fd: Option<std::os::fd::OwnedFd>,
+) -> Result<std::os::fd::RawFd, String> {
+    let mut signals_guard = signals::SignalsBlockGuard::new()
         .map_err(|e| format!("Failed to block signals: {e}"))?;
     let mut pidfd: std::ffi::c_int = -1;
     let clone_args = rinitlib::linux_raw_sys::general::clone_args {
-        flags: build_clone3_flags(&unit.namespaces, cgroup_fd.is_some()),
+        flags: build_clone3_flags(&service.namespaces, cgroup_fd.is_some()),
         pidfd: &mut pidfd as *mut std::ffi::c_int as u64,
         exit_signal: rinitlib::linux_raw_sys::general::SIGCHLD as u64,
         cgroup: cgroup_fd
@@ -153,40 +79,56 @@ pub async fn main(
     }
     .map_err(|e| format!("Failed to invoke clone3 syscall: {e}"))?;
     if pid == 0 {
-        child::main(&child_args)
+        signals_guard.disable_reset();
     }
-    drop(_signals_guard); // restore mask BEFORE any .await
+    Ok(pid as std::os::fd::RawFd)
+}
+
+pub async fn main(
+    ctx: crate::context::Context,
+    config: crate::config::unit::Unit,
+) -> Result<(), String> {
+    let crate::config::unit::UnitSpec::Service(unit) = &config.spec else {
+        return Err("Only service units are supported right now".to_string());
+    };
+    let program = build_seccomp(unit.seccomp.as_ref())?;
+    ctx.logger
+        .lock()
+        .await
+        .info(&format!("Created seccomp program: {:?}", program));
+    let cgroup_fd =
+        build_cgroup(&ctx, &config.name, unit.cgroup.as_ref()).await?;
+    let clone_pipes = pipes::Pipes::new()?;
+    let child_args = child::ChildArgs {
+        pipes: clone_pipes.clone(),
+        exec: (&unit.exec).try_into().map_err(|e| {
+            format!("Failed to convert exec config to child exec args: {e}")
+        })?,
+    };
+    let pid_n = clone3(unit, cgroup_fd)?;
+    if pid_n == 0 {
+        child::main(child_args)
+    }
     drop(child_args);
     let pidfd = unsafe {
-        <std::os::fd::OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(pidfd)
+        <std::os::fd::OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(pid_n)
     };
-    let Pipes {
-        mut ready_reader,
-        ready_writer,
-        go_reader,
-        mut go_writer,
-        mut err_reader,
-        err_writer,
-        mut logs_reader,
-        logs_writer,
-    } = pipes;
-    drop((ready_writer, go_reader, err_writer, logs_writer));
+    let mut parent_ends = clone_pipes.into_parent_ends()?;
 
     let mut b = [0u8; 1];
-    if tokio::io::AsyncReadExt::read(&mut ready_reader, &mut b)
+    if tokio::io::AsyncReadExt::read(&mut parent_ends.ready_reader, &mut b)
         .await
         .map_err(|e| e.to_string())?
         == 0
     {
         return Err(format!("{}: child died before ready", config.name));
     }
-    tokio::io::AsyncWriteExt::write_all(&mut go_writer, &[1])
+    tokio::io::AsyncWriteExt::write_all(&mut parent_ends.go_writer, &[1])
         .await
         .map_err(|e| e.to_string())?;
-    drop(go_writer);
 
     let mut e = Vec::new();
-    tokio::io::AsyncReadExt::read_to_end(&mut err_reader, &mut e)
+    tokio::io::AsyncReadExt::read_to_end(&mut parent_ends.err_reader, &mut e)
         .await
         .map_err(|e| e.to_string())?;
     match e.len() {
@@ -194,7 +136,7 @@ pub async fn main(
             .logger
             .lock()
             .await
-            .info(&format!("{}: started pid {pid}", config.name)),
+            .info(&format!("{}: started pid {pid_n}", config.name)),
         4 => {
             return Err(format!(
                 "{}: child setup/exec failed: {}",
@@ -207,7 +149,7 @@ pub async fn main(
         n => return Err(format!("{}: bad err pipe length {n}", config.name)),
     };
     let mut lines = tokio::io::AsyncBufReadExt::lines(
-        tokio::io::BufReader::new(logs_reader),
+        tokio::io::BufReader::new(parent_ends.logs_reader),
     );
     while let Some(line) = lines.next_line().await.map_err(|e| e.to_string())? {
         ctx.logger

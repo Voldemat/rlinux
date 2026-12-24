@@ -43,29 +43,9 @@ impl TryFrom<&crate::config::shared::exec::Exec> for ExecArgs {
     }
 }
 
-pub struct ChildPipes {
-    pub ready_reader: std::os::fd::RawFd,
-    pub ready_writer: std::os::fd::RawFd,
-    pub go_reader: std::os::fd::RawFd,
-    pub go_writer: std::os::fd::RawFd,
-    pub err_reader: std::os::fd::RawFd,
-    pub err_writer: std::os::fd::RawFd,
-    pub logs_writer: std::os::fd::RawFd,
-}
-
 pub struct ChildArgs {
     pub exec: ExecArgs,
-    pub pipes: ChildPipes,
-}
-
-fn close_fd(fd: std::os::fd::RawFd) -> Result<(), rinitlib::syscalls::Errno> {
-    unsafe {
-        rinitlib::syscalls::syscall1(
-            rinitlib::syscalls::Sysno::close,
-            fd as usize,
-        )
-        .map(|_| ())
-    }
+    pub pipes: super::pipes::Pipes,
 }
 
 fn write_fd(
@@ -152,16 +132,15 @@ fn dup3(
     }
 }
 
-fn configure(args: &ChildArgs) -> Result<(), rinitlib::syscalls::Errno> {
-    close_fd(args.pipes.ready_reader)?;
-    close_fd(args.pipes.go_writer)?;
-    close_fd(args.pipes.err_reader)?;
-    write_fd(args.pipes.ready_writer, &[1])?;
-    read_fd(args.pipes.go_reader)?;
+fn configure(
+    child_pipes: &super::pipes::ChildPipeEnds,
+) -> Result<(), rinitlib::syscalls::Errno> {
+    write_fd(child_pipes.ready_writer, &[1])?;
+    read_fd(child_pipes.go_reader)?;
     setsid()?;
     close_range(3, std::ffi::c_uint::MAX as usize)?;
-    dup3(args.pipes.logs_writer, 2)?;
-    dup3(args.pipes.logs_writer, 1)?;
+    dup3(child_pipes.logs_writer, 2)?;
+    dup3(child_pipes.logs_writer, 1)?;
     let empty: u64 = 0;
     unsafe {
         rinitlib::syscalls::syscall4(
@@ -195,12 +174,20 @@ fn exit() -> ! {
     unreachable!()
 }
 
-pub fn main(args: &ChildArgs) -> ! {
-    if let Err(err) = configure(args) {
-        let _ = write_fd(args.pipes.err_writer, &err.into_raw().to_ne_bytes());
+pub fn main(args: ChildArgs) -> ! {
+    let err_writer_fd = args.pipes.err.writer;
+    let child_pipes = match args.pipes.into_child_ends() {
+        Ok(p) => p,
+        Err(err) => {
+            let _ = write_fd(err_writer_fd, &err.into_raw().to_ne_bytes());
+            exit();
+        }
+    };
+    if let Err(err) = configure(&child_pipes) {
+        let _ = write_fd(child_pipes.err_writer, &err.into_raw().to_ne_bytes());
         exit();
     }
     let err = execve(&args.exec);
-    let _ = write_fd(args.pipes.err_writer, &err.into_raw().to_ne_bytes());
+    let _ = write_fd(child_pipes.err_writer, &err.into_raw().to_ne_bytes());
     exit()
 }

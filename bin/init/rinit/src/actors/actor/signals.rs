@@ -1,5 +1,6 @@
 pub struct SignalsBlockGuard {
     old: rinitlib::linux_raw_sys::general::sigset_t,
+    disable_teardown: bool
 }
 
 impl SignalsBlockGuard {
@@ -20,13 +21,20 @@ impl SignalsBlockGuard {
             )
             .map(|_| old)
         }
-        .map(|old| Self { old })
+        .map(|old| Self { old, disable_teardown: false })
         .map_err(|e| std::io::Error::from_raw_os_error(e.into_raw()))
+    }
+
+    pub fn disable_reset(&mut self) {
+        self.disable_teardown = true;
     }
 }
 
 impl Drop for SignalsBlockGuard {
     fn drop(&mut self) {
+        if self.disable_teardown {
+            return;
+        }
         unsafe {
             syscalls::syscall4(
                 syscalls::Sysno::rt_sigprocmask,

@@ -91,10 +91,10 @@ COPY --from=sshd-build /main /rootfs/sbin/sshd
 COPY ./config/rinit.yaml /rootfs/rinit.yaml
 COPY ./config/services/sshd/service.yaml /rootfs/etc/services/sshd.yaml
 COPY ./config/services/sshd/config.yaml /rootfs/etc/sshd/config.yaml
-RUN --mount=type=bind,source=./config/selinux/policy.cil,target=/policy.cil \
+RUN --mount=type=bind,source=./config/selinux/policy/,target=/policy/ \
     --mount=type=bind,source=./config/selinux/file_labels,target=/file_labels \
     --mount=type=bind,source=./tools/mktar.py,target=/mktar.py \
-    secilc -o /rootfs/selinux/policy -f /dev/null /policy.cil && \
+    secilc -o /rootfs/selinux/policy -f /dev/null /policy/*.cil && \
     python3 /mktar.py /rootfs /file_labels | \
         mkfs.erofs --tar=f -T0 -L root /rootfs.img && \
     DATA_BYTES=$(stat -c %s /rootfs.img) && \

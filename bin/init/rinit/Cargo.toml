@@ -14,3 +14,4 @@ futures = { version = "0.3.34", default-features = false, features = [] }
 seccompiler = { version = "0.5.0", default-features = false, features = [] }
 syscalls = { version = "0.8.1", default-features = false, features = ["aarch64", "x86_64", "riscv64"] }
 async-scoped = { version = "0.9.0", default-features = false, features = ["use-tokio"] }
+itertools = { version = "0.16.0", default-features = false, features = [] }

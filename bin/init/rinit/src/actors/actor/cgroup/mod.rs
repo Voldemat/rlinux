@@ -4,7 +4,7 @@ pub mod utils;
 pub async fn create_cgroup(
     service_name: &str,
     conf: &crate::config::shared::cgroup::Cgroup,
-) -> Result<std::path::PathBuf, std::io::Error> {
+) -> Result<std::os::fd::OwnedFd, std::io::Error> {
     tokio::task::spawn_blocking(|| {
         rinitlib::mount_virtual_filesystem(c"/mnt", c"cgroup2")
     })
@@ -25,5 +25,16 @@ pub async fn create_cgroup(
     ));
     tokio::fs::create_dir_all(&cgroup_path).await?;
     controllers::configure(conf, &cgroup_path).await?;
-    Ok(cgroup_path)
+    Ok(tokio::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(
+            (rinitlib::linux_raw_sys::general::O_CLOEXEC
+                | rinitlib::linux_raw_sys::general::O_DIRECTORY)
+                as i32,
+        )
+        .open(cgroup_path)
+        .await?
+        .into_std()
+        .await
+        .into())
 }
