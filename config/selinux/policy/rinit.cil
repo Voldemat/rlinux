@@ -35,3 +35,11 @@
 (allow rinit cgroup (filesystem (mount unmount)))
 (allow rinit cgroup (dir (search setattr getattr open read write add_name remove_name create rmdir)))
 (allow rinit cgroup (file (open read write getattr)))
+
+(type proc)
+(roletype kernel proc)
+(context proc_ctx (kernel kernel proc ((s0) (s0))))
+(genfscon proc / proc_ctx)
+(allow proc proc (filesystem (associate)))
+(allow rinit proc (filesystem (mount)))
+(allow rinit proc (dir (search getattr)))

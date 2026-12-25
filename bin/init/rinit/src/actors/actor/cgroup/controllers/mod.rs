@@ -3,6 +3,7 @@ pub mod memory;
 pub mod pids;
 
 pub async fn configure(
+    cgroup_fs_fd: std::os::fd::BorrowedFd<'_>,
     conf: &crate::config::shared::cgroup::Cgroup,
     cgroup_path: &std::path::Path,
 ) -> std::io::Result<()> {
@@ -10,18 +11,21 @@ pub async fn configure(
         async_scoped::TokioScope::scope_and_collect(|scope| {
             if let Some(c_cpu) = &conf.cpu {
                 scope.spawn(cpu::configure(
+                    cgroup_fs_fd,
                     cgroup_path.join("cpu").to_string_lossy().to_string(),
                     c_cpu,
                 ));
             };
             if let Some(c_memory) = &conf.memory {
                 scope.spawn(memory::configure(
+                    cgroup_fs_fd,
                     cgroup_path.join("memory").to_string_lossy().to_string(),
                     c_memory,
                 ));
             };
             if let Some(c_pids) = &conf.pids {
                 scope.spawn(pids::configure(
+                    cgroup_fs_fd,
                     cgroup_path.join("pids").to_string_lossy().to_string(),
                     c_pids,
                 ));

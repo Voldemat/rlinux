@@ -12,9 +12,12 @@
 (allow kernel self (chr_file (write append)))
 (allow kernel self (capability (sys_admin)))
 (allow kernel self (dir (mounton)))
-(allow kernel self (lnk_file (read)))
 (context kernel_ctx (kernel kernel kernel ((s0) (s0))))
 (fsuse xattr erofs kernel_ctx)
 (fsuse xattr ext4 kernel_ctx)
 (fsuse task pipefs kernel_ctx)
 (roleallow kernel rinit)
+
+(allow kernel proc (filesystem (mount)))
+(allow kernel proc (dir (search getattr)))
+(allow kernel proc (lnk_file (read)))

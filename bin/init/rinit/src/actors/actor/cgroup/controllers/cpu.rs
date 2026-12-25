@@ -1,31 +1,51 @@
 use crate::actors::actor::cgroup::utils;
 
 pub async fn configure(
+    cgroup_fs_fd: std::os::fd::BorrowedFd<'_>,
     path: String,
     conf: &crate::config::shared::cgroup::cpu::CpuLimits,
 ) -> std::io::Result<()> {
-    let mut group = tokio::task::JoinSet::<std::io::Result<()>>::new();
-    if let Some(weight) = conf.weight {
-        group.spawn(utils::cg_write(
-            path.clone() + ".weight",
-            weight.to_string(),
-        ));
-    };
-    if let Some(max) = &conf.max {
-        group.spawn(utils::cg_write(
-            path.clone() + ".max",
-            format!("{} {}", max.quota.as_micros(), max.period.as_micros()),
-        ));
-        if let Some(burst) = max.burst {
-            group.spawn(utils::cg_write(
-                path.clone() + ".max.burst",
-                burst.as_micros().to_string(),
+    let (_, results) = unsafe {
+        async_scoped::TokioScope::scope_and_collect(|scope| {
+            if let Some(weight) = conf.weight {
+                scope.spawn(utils::cg_write(
+                    cgroup_fs_fd,
+                    path.clone() + ".weight",
+                    weight.to_string(),
+                    false
+                ));
+            };
+            if let Some(max) = &conf.max {
+                scope.spawn(utils::cg_write(
+                    cgroup_fs_fd,
+                    path.clone() + ".max",
+                    format!(
+                        "{} {}",
+                        max.quota.as_micros(),
+                        max.period.as_micros()
+                    ),
+                    false
+                ));
+                if let Some(burst) = max.burst {
+                    scope.spawn(utils::cg_write(
+                        cgroup_fs_fd,
+                        path.clone() + ".max.burst",
+                        burst.as_micros().to_string(),
+                        false
+                    ));
+                }
+            };
+            scope.spawn(utils::cg_write(
+                cgroup_fs_fd,
+                path + ".idle",
+                if conf.idle { b"1" } else { b"0" },
+                false
             ));
-        }
+        })
+        .await
     };
-    group.spawn(utils::cg_write(
-        path + ".idle",
-        if conf.idle { b"1" } else { b"0" },
-    ));
-    group.join_all().await.into_iter().collect()
+    results
+        .into_iter()
+        .flatten()
+        .collect::<std::io::Result<()>>()
 }

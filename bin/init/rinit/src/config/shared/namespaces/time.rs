@@ -5,14 +5,23 @@ pub enum ClockId {
     Boottime,
 }
 
+impl ClockId {
+    pub fn to_timens_offsets_string(&self) -> &[u8] {
+        match self {
+            Self::Monotonic => b"monotonic",
+            Self::Boottime => b"boottime",
+        }
+    }
+}
+
 fn parse_offset_ns<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<u32, D::Error> {
     const MAX: u32 = 1_000_000_000;
     let val = <u32 as serde::Deserialize<'de>>::deserialize(deserializer)?;
-    if val > MAX {
+    if val >= MAX {
         return Err(serde::de::Error::custom(format!(
-            "Nanosecond offset must be less or equal to {MAX}"
+            "Nanosecond offset must be less than {MAX}"
         )));
     }
     Ok(val)

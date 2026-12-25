@@ -4,5 +4,5 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-linux-raw-sys = { version = "0.12.1", default-features = false, features = ["general", "errno", "std"] }
+linux-raw-sys = { version = "0.12.1", default-features = false, features = ["general", "errno", "std", "prctl", "ptrace"] }
 syscalls = { version = "0.8.1", default-features = false, features = [] }

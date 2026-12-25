@@ -1,31 +1,42 @@
-use std::{io::Write, os::unix::process::CommandExt};
+use std::os::unix::process::CommandExt;
 
 fn init(logger: &mut rinitlib::logger::KernelLogger) -> Result<(), String> {
-    rinitlib::mount_virtual_filesystem(c"/mnt", c"selinuxfs")
+    let selinux_fs_fd = rinitlib::mount_virtual_filesystem(c"selinuxfs")
         .map_err(|e| format!("Failed to mount selinuxfs on /mnt: {}", e))?;
     logger.info("Mounted selinuxfs on /mnt");
-    let policy = std::fs::read("/selinux/policy")
-        .map_err(|e| format!("Failed to read /selinux/policy: {}", e))?;
-    std::fs::write("/mnt/load", policy)
-        .map_err(|e| format!("Failed to load /selinux/policy: {}", e))?;
-
-    rinitlib::unmount(c"/mnt")
-        .map_err(|e| format!("Failed to unmount selinuxfs: {}", e))?;
-    logger.info("Unmounted selinuxfs");
-
-    rinitlib::mount_virtual_filesystem(c"/mnt", c"proc")
+    let mut policy_file: std::fs::File = rinitlib::openat(
+        std::os::fd::AsFd::as_fd(&selinux_fs_fd),
+        c"/selinux/policy",
+        rinitlib::linux_raw_sys::general::O_RDONLY,
+    )
+    .map_err(|e| format!("Failed to open policy: {e}"))?
+    .into();
+    let mut policy = Vec::<u8>::new();
+    std::io::Read::read_to_end(&mut policy_file, &mut policy)
+        .map_err(|e| format!("Failed to read policy: {e}"))?;
+    let mut load_file: std::fs::File = rinitlib::openat(
+        std::os::fd::AsFd::as_fd(&selinux_fs_fd),
+        c"load",
+        rinitlib::linux_raw_sys::general::O_WRONLY,
+    )
+    .map_err(|e| format!("Failed to open load policy file: {e}"))?
+    .into();
+    std::io::Write::write_all(&mut load_file, &policy)
+        .map_err(|e| format!("Failed to load policy: {e}"))?;
+    let proc_fs_fd = rinitlib::mount_virtual_filesystem(c"proc")
         .map_err(|e| format!("Failed to mount proc: {}", e))?;
-
-    logger.info("Mounted procfs on /mnt");
-    std::fs::OpenOptions::new()
-        .write(true)
-        .open("/mnt/self/attr/exec")
-        .map_err(|e| format!("Failed to open /mnt/self/attr/exec: {}", e))?
-        .write_all("rinit:rinit:rinit:s0".as_bytes())
-        .map_err(|e| format!("Failed to set exec context: {}", e))?;
-    rinitlib::unmount(c"/mnt")
-        .map_err(|e| format!("Failed to unmount procfs: {}", e))?;
-    logger.info("Unmounted procfs");
+    let mut self_attr_exec_file: std::fs::File = rinitlib::openat(
+        std::os::fd::AsFd::as_fd(&proc_fs_fd),
+        c"self/attr/exec",
+        rinitlib::linux_raw_sys::general::O_WRONLY,
+    )
+    .map_err(|e| format!("Failed to open self/attr/exec: {e}"))?
+    .into();
+    std::io::Write::write_all(
+        &mut self_attr_exec_file,
+        b"rinit:rinit:rinit:s0",
+    )
+    .map_err(|e| format!("Failed to write exec context: {}", e))?;
 
     logger.info("Executing /sbin/rinit");
     let args: Vec<_> = std::env::args_os().skip(1).collect();

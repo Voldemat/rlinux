@@ -1,3 +1,5 @@
+pub mod time;
+
 pub fn build_clone3_flags(
     conf: &crate::config::shared::namespaces::Namespaces,
 ) -> u32 {

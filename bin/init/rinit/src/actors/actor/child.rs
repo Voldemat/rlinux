@@ -43,11 +43,6 @@ impl TryFrom<&crate::config::shared::exec::Exec> for ExecArgs {
     }
 }
 
-pub struct ChildArgs {
-    pub exec: ExecArgs,
-    pub pipes: super::pipes::Pipes,
-}
-
 fn write_fd(
     fd: std::os::fd::RawFd,
     buffer: &[u8],
@@ -132,15 +127,32 @@ fn dup3(
     }
 }
 
+fn unshare_time_namespace() -> Result<(), rinitlib::syscalls::Errno> {
+    unsafe {
+        rinitlib::syscalls::syscall1(
+            rinitlib::syscalls::Sysno::unshare,
+            rinitlib::linux_raw_sys::general::CLONE_NEWTIME as usize,
+        )
+        .map(|_| ())
+    }
+}
+
 fn configure(
     child_pipes: &super::pipes::ChildPipeEnds,
+    stdin_fd: std::os::fd::OwnedFd,
+    has_time_namespace: bool,
+    seccomp_program: Option<*const std::ffi::c_void>,
 ) -> Result<(), rinitlib::syscalls::Errno> {
+    if has_time_namespace {
+        unshare_time_namespace()?;
+    }
     write_fd(child_pipes.ready_writer, &[1])?;
     read_fd(child_pipes.go_reader)?;
     setsid()?;
     close_range(3, std::ffi::c_uint::MAX as usize)?;
-    dup3(child_pipes.logs_writer, 2)?;
+    dup3(std::os::fd::IntoRawFd::into_raw_fd(stdin_fd), 0)?;
     dup3(child_pipes.logs_writer, 1)?;
+    dup3(child_pipes.logs_writer, 2)?;
     let empty: u64 = 0;
     unsafe {
         rinitlib::syscalls::syscall4(
@@ -161,6 +173,20 @@ fn configure(
             8,
         )
     }?;
+    if let Some(s_program) = seccomp_program {
+        rinitlib::prctl(
+            rinitlib::linux_raw_sys::prctl::PR_SET_NO_NEW_PRIVS,
+            1,
+            0,
+            0,
+            0
+        )?;
+        rinitlib::seccomp(
+            rinitlib::linux_raw_sys::ptrace::SECCOMP_SET_MODE_FILTER,
+            0,
+            s_program,
+        )?;
+    }
     Ok(())
 }
 
@@ -174,20 +200,28 @@ fn exit() -> ! {
     unreachable!()
 }
 
-pub fn main(args: ChildArgs) -> ! {
-    let err_writer_fd = args.pipes.err.writer;
-    let child_pipes = match args.pipes.into_child_ends() {
+pub fn main(
+    exec_args: ExecArgs,
+    pipes: super::pipes::Pipes,
+    stdin_fd: std::os::fd::OwnedFd,
+    has_time_namespace: bool,
+    seccomp_program: Option<*const std::ffi::c_void>,
+) -> ! {
+    let err_writer_fd = std::os::fd::AsRawFd::as_raw_fd(&pipes.err.writer);
+    let child_pipes = match pipes.into_child_ends() {
         Ok(p) => p,
         Err(err) => {
             let _ = write_fd(err_writer_fd, &err.into_raw().to_ne_bytes());
             exit();
         }
     };
-    if let Err(err) = configure(&child_pipes) {
+    if let Err(err) =
+        configure(&child_pipes, stdin_fd, has_time_namespace, seccomp_program)
+    {
         let _ = write_fd(child_pipes.err_writer, &err.into_raw().to_ne_bytes());
         exit();
     }
-    let err = execve(&args.exec);
+    let err = execve(&exec_args);
     let _ = write_fd(child_pipes.err_writer, &err.into_raw().to_ne_bytes());
     exit()
 }

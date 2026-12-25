@@ -84,7 +84,8 @@ RUN mkdir -p \
     /rootfs/selinux \
     /rootfs/etc \
     /rootfs/mnt && \
-    mknod -m 600 /rootfs/sdev/kmsg c 1 11
+    mknod -m 600 /rootfs/sdev/kmsg c 1 11 && \
+    mknod -m 600 /rootfs/sdev/null c 1 3
 COPY --from=bootstrap-selinux-build /main /rootfs/sbin/bootstrap-selinux
 COPY --from=rinit-build /main /rootfs/sbin/rinit
 COPY --from=sshd-build /main /rootfs/sbin/sshd

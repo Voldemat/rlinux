@@ -17,9 +17,21 @@ async fn init(
             })
         })?;
     logger.lock().await.info("Loaded /rinit.yaml config");
+    let cgroup_fs_fd: std::sync::Arc<std::os::fd::OwnedFd> =
+        rinitlib::mount_virtual_filesystem(c"cgroup2")
+            .map(Into::into)
+            .map_err(|e| format!("Failed to open cgroup2 fs fd: {e}"))?;
+    rinitlib::fchmodat(std::os::fd::AsFd::as_fd(&cgroup_fs_fd), c".", 0o755)
+        .map_err(|e| {
+            format!("Failed to change permissons of cgroup2 fs: {e}")
+        })?;
     let ctx = context::Context {
         config: std::sync::Arc::new(conf),
         logger: logger.clone(),
+        cgroup_fs_fd,
+        proc_fs_fd: rinitlib::mount_virtual_filesystem(c"proc")
+            .map(Into::into)
+            .map_err(|e| format!("Failed top open proc fs fd: {e}"))?,
     };
     let mut group = tokio::task::JoinSet::<Result<(), String>>::new();
     group.spawn(reaper::main(ctx.clone()));
