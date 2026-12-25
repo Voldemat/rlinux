@@ -41,4 +41,8 @@ spec:
     uts: false
     user: false
     cgroup: false
-    time: false
+    time:
+      offsets:
+      - clock_id: monotonic
+        offset_s: 10
+        offset_ns: 100

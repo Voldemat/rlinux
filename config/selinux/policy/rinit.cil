@@ -11,6 +11,9 @@
 (allow rinit self (process (transition signal getsched fork)))
 (allow rinit self (unix_stream_socket (create read write getattr)))
 (allow rinit self (fifo_file (getattr read write ioctl)))
+(allow rinit self (dir (search getattr)))
+(allow rinit self (file (open write getattr)))
+(allow rinit self (capability (sys_time)))
 (context rinit_ctx (rinit rinit rinit ((s0) (s0))))
 
 (type rinit_exec)
