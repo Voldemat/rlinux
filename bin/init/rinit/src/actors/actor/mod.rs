@@ -99,7 +99,10 @@ pub async fn main(
     .map_err(|e| e.to_string())?
         == 0
     {
-        return Err(format!("{}: child died before ready", unit.name));
+        return Err(format!(
+            "{}: child died before ready",
+            unit.name.to_string_lossy()
+        ));
     }
 
     namespaces::time::configure(
@@ -119,19 +122,23 @@ pub async fn main(
             .await
             .map_err(|e| e.to_string())?;
     match status {
-        0 => ctx
-            .logger
-            .lock()
-            .await
-            .info(&format!("{}: started pid {pid_n}", unit.name)),
+        0 => ctx.logger.lock().await.info(&format!(
+            "{}: started pid {pid_n}",
+            unit.name.to_string_lossy()
+        )),
         4 => {
             return Err(format!(
                 "{}: child setup/exec failed: {}",
-                unit.name,
+                unit.name.to_string_lossy(),
                 std::io::Error::from_raw_os_error(i32::from_ne_bytes(e))
             ));
         }
-        n => return Err(format!("{}: bad err pipe length {n}", unit.name)),
+        n => {
+            return Err(format!(
+                "{}: bad err pipe length {n}",
+                unit.name.to_string_lossy()
+            ));
+        }
     };
     let mut buf_reader =
         tokio::io::BufReader::with_capacity(8000, parent_ends.logs_reader);
@@ -147,7 +154,7 @@ pub async fn main(
     {
         ctx.logger.lock().await.info(&format!(
             "[{}] {}",
-            unit.name,
+            unit.name.to_string_lossy(),
             String::from_utf8_lossy(&line_buffer)
         ));
         line_buffer.clear();
@@ -155,6 +162,6 @@ pub async fn main(
     ctx.logger
         .lock()
         .await
-        .info(&format!("[{}] exited", unit.name));
+        .info(&format!("[{}] exited", unit.name.to_string_lossy()));
     Ok(())
 }

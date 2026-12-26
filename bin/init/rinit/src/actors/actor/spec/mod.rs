@@ -16,7 +16,7 @@ async fn build_seccomp(
 
 async fn build_cgroup(
     ctx: &crate::context::Context,
-    unit_name: &str,
+    unit_name: &std::ffi::CStr,
     conf: Option<&crate::config::shared::cgroup::Cgroup>,
 ) -> Result<Option<std::os::fd::OwnedFd>, String> {
     let result =

@@ -1,0 +1,4 @@
+aarch64:
+  default_action: kill_process
+  rules_action: allow
+  rules: []

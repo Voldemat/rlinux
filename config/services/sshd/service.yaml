@@ -1,16 +1,11 @@
 name: sshd
-kind: service
 spec:
   exec:
     path: /sbin/sshd
     args: [/etc/sshd/config.yaml]
     env: {}
   chroot: null
-  seccomp:
-    aarch64:
-      default_action: kill_process
-      rules_action: allow
-      rules: []
+  seccomp: null
   cgroup:
     cpu:
       weight: 1

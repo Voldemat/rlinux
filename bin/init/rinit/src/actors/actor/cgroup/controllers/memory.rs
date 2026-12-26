@@ -12,7 +12,6 @@ pub async fn configure(
                     cgroup_fs_fd,
                     path.clone() + ".high",
                     high.to_string(),
-                    false,
                 ));
             };
             if let Some(low) = conf.low {
@@ -20,7 +19,6 @@ pub async fn configure(
                     cgroup_fs_fd,
                     path.clone() + ".low",
                     low.to_string(),
-                    false,
                 ));
             };
             if let Some(min) = conf.min {
@@ -28,7 +26,6 @@ pub async fn configure(
                     cgroup_fs_fd,
                     path.clone() + ".min",
                     min.to_string(),
-                    false,
                 ));
             };
             if let Some(max) = conf.max {
@@ -36,7 +33,6 @@ pub async fn configure(
                     cgroup_fs_fd,
                     path.clone() + ".max",
                     max.to_string(),
-                    false,
                 ));
             };
             if let Some(swap_high) = conf.swap_high {
@@ -44,7 +40,6 @@ pub async fn configure(
                     cgroup_fs_fd,
                     path.clone() + ".swap.high",
                     swap_high.to_string(),
-                    false,
                 ));
             };
             if let Some(swap_max) = conf.swap_max {
@@ -52,7 +47,6 @@ pub async fn configure(
                     cgroup_fs_fd,
                     path.clone() + ".swap.max",
                     swap_max.to_string(),
-                    false,
                 ));
             };
             if let Some(zswap_max) = conf.zswap_max {
@@ -60,7 +54,6 @@ pub async fn configure(
                     cgroup_fs_fd,
                     path.clone() + ".zswap.max",
                     zswap_max.to_string(),
-                    false,
                 ));
             };
             if let Some(zswap_writeback) = conf.zswap_writeback {
@@ -68,14 +61,12 @@ pub async fn configure(
                     cgroup_fs_fd,
                     path.clone() + ".zswap.writeback",
                     if zswap_writeback { b"1" } else { b"0" },
-                    false,
                 ));
             }
             scope.spawn(utils::cg_write(
                 cgroup_fs_fd,
                 path.clone() + ".oom.group",
                 if conf.oom_group { b"1" } else { b"0" },
-                false,
             ));
         })
         .await

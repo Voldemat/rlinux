@@ -5,6 +5,5 @@ pub async fn configure(
     path: String,
     conf: &crate::config::shared::cgroup::pid::PidsLimits,
 ) -> std::io::Result<()> {
-    utils::cg_write(cgroup_fs_fd, path + ".max", conf.max.to_string(), false)
-        .await
+    utils::cg_write(cgroup_fs_fd, path + ".max", conf.max.to_string()).await
 }

@@ -12,7 +12,6 @@ pub async fn configure(
                     cgroup_fs_fd,
                     path.clone() + ".weight",
                     weight.to_string(),
-                    false
                 ));
             };
             if let Some(max) = &conf.max {
@@ -24,22 +23,35 @@ pub async fn configure(
                         max.quota.as_micros(),
                         max.period.as_micros()
                     ),
-                    false
                 ));
                 if let Some(burst) = max.burst {
                     scope.spawn(utils::cg_write(
                         cgroup_fs_fd,
                         path.clone() + ".max.burst",
                         burst.as_micros().to_string(),
-                        false
                     ));
                 }
             };
+            if let Some(uclamp) = &conf.uclamp {
+                if let Some(min) = uclamp.min {
+                    scope.spawn(utils::cg_write(
+                        cgroup_fs_fd,
+                        path.clone() + ".uclamp.min",
+                        format!("{min:.2}"),
+                    ))
+                }
+                if let Some(max) = uclamp.max {
+                    scope.spawn(utils::cg_write(
+                        cgroup_fs_fd,
+                        path.clone() + ".uclamp.max",
+                        format!("{max:.2}"),
+                    ))
+                }
+            }
             scope.spawn(utils::cg_write(
                 cgroup_fs_fd,
                 path + ".idle",
                 if conf.idle { b"1" } else { b"0" },
-                false
             ));
         })
         .await

@@ -42,3 +42,10 @@ where
 
     d.deserialize_any(V(std::marker::PhantomData))
 }
+
+pub fn cstring<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<std::ffi::CString, D::Error> {
+    let s = <String as serde::Deserialize>::deserialize(d)?;
+    std::ffi::CString::new(s).map_err(serde::de::Error::custom)
+}

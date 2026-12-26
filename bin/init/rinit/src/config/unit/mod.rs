@@ -13,7 +13,9 @@ pub struct UnitSpec {
 }
 
 #[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Unit {
-    pub name: String,
+    #[serde(deserialize_with = "crate::config::shared::utils::cstring")]
+    pub name: std::ffi::CString,
     pub spec: UnitSpec,
 }

@@ -55,40 +55,21 @@ pub enum CpusetPartition {
     Isolated,
 }
 
+impl std::fmt::Display for CpusetPartition {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Member => f.write_str("member"),
+            Self::Root => f.write_str("root"),
+            Self::Isolated => f.write_str("isolated"),
+        }
+    }
+}
+
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CpusetLimits {
-    /// cpuset.cpus
     pub cpus: Option<IdList>,
-    /// cpuset.mems
     pub mems: Option<IdList>,
-    /// cpuset.cpus.exclusive: CPUs reserved for this cgroup's partition
     pub cpus_exclusive: Option<IdList>,
-    /// cpuset.cpus.partition
     pub partition: Option<CpusetPartition>,
-}
-
-impl CpusetLimits {
-    /// (file, content) pairs, in the order they must be written.
-    pub fn writes(&self) -> Vec<(&'static str, String)> {
-        let mut w = Vec::new();
-        if let Some(c) = &self.cpus {
-            w.push(("cpuset.cpus", c.to_string()));
-        }
-        if let Some(m) = &self.mems {
-            w.push(("cpuset.mems", m.to_string()));
-        }
-        if let Some(e) = &self.cpus_exclusive {
-            w.push(("cpuset.cpus.exclusive", e.to_string()));
-        }
-        if let Some(p) = self.partition {
-            let v = match p {
-                CpusetPartition::Member => "member",
-                CpusetPartition::Root => "root",
-                CpusetPartition::Isolated => "isolated",
-            };
-            w.push(("cpuset.cpus.partition", v.into())); // last: depends on the CPUs above
-        }
-        w
-    }
 }
