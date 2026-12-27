@@ -1,15 +1,18 @@
-async fn build_seccomp(
+async fn load_seccomp(
     ctx: &crate::context::Context,
-    conf: Option<&crate::config::shared::seccomp::Seccomp>,
-) -> Result<Option<seccompiler::BpfProgram>, String> {
-    let r = conf
-        .map(|seccomp| {
-            super::seccomp::build_program(seccomp)
-                .map_err(|e| format!("Failed to build seccomp program: {e}"))
+    filter_path: Option<&std::path::PathBuf>,
+) -> Result<Option<seccomp::seccompiler::BpfProgram>, String> {
+    let r = filter_path
+        .map(|path| {
+            std::fs::read(path)
+                .map_err(|e| {
+                    format!("Failed to read filter {}: {}", path.display(), e)
+                })
+                .map(|seccomp| seccomp::decompile(&seccomp))
         })
         .transpose()?;
     if r.is_some() {
-        ctx.logger.lock().await.info("Created seccomp program");
+        ctx.logger.lock().await.info("Loaded seccomp program");
     }
     Ok(r)
 }
@@ -38,7 +41,7 @@ async fn build_cgroup(
 }
 
 pub struct Spec {
-    pub seccomp: Option<seccompiler::BpfProgram>,
+    pub seccomp: Option<seccomp::seccompiler::BpfProgram>,
     pub cgroup_fd: Option<std::os::fd::OwnedFd>,
     pub exec_args: super::child::ExecArgs,
     pub pipes: super::pipes::Pipes,
@@ -50,7 +53,7 @@ pub async fn create_spec(
     unit: &crate::config::unit::Unit,
 ) -> Result<Spec, String> {
     return Ok(Spec {
-        seccomp: build_seccomp(ctx, unit.spec.seccomp.as_ref()).await?,
+        seccomp: load_seccomp(ctx, unit.spec.seccomp.as_ref()).await?,
         cgroup_fd: build_cgroup(ctx, &unit.name, unit.spec.cgroup.as_ref())
             .await?,
         pipes: super::pipes::Pipes::new()?,

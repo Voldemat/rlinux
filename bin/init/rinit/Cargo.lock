@@ -41,12 +41,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "either"
-version = "1.19.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
-
-[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -194,15 +188,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "itertools"
-version = "0.16.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "de7aab33a5f321dcd218eee5771b2b5fab21fcc09c39b40b7e2adb8fd882bfe8"
-dependencies = [
- "either",
-]
-
-[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -295,9 +280,8 @@ dependencies = [
  "cidr",
  "futures",
  "humantime-serde",
- "itertools",
  "rinitlib",
- "seccompiler",
+ "seccomp",
  "serde",
  "syscalls",
  "tokio",
@@ -317,6 +301,16 @@ name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
+
+[[package]]
+name = "seccomp"
+version = "0.0.1"
+dependencies = [
+ "rinitlib",
+ "seccompiler",
+ "serde",
+ "syscalls",
+]
 
 [[package]]
 name = "seccompiler"

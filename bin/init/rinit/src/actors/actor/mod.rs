@@ -2,7 +2,6 @@ pub mod cgroup;
 pub mod child;
 pub mod namespaces;
 pub mod pipes;
-pub mod seccomp;
 pub mod signals;
 pub mod spec;
 

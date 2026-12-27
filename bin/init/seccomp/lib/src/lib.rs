@@ -1,4 +1,8 @@
+pub mod errno;
+pub use seccompiler;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Deserialize)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 pub enum SeccompArch {
     #[serde(rename = "x86_64")]
     X86_64,
@@ -52,7 +56,7 @@ pub struct SeccompForArch {
 pub enum SeccompAction {
     Allow,
     Log,
-    Errno(crate::shared::errno::Errno),
+    Errno(errno::Errno),
     Trap,
     Trace(u32),
     KillThread,
@@ -79,7 +83,7 @@ pub struct SeccompRule {
     pub action: SeccompAction,
     pub syscalls: Vec<String>,
     #[serde(default)]
-    pub args: Vec<ArgCondition>, // all must match (AND); use several rules for OR
+    pub args: Vec<ArgCondition>,
 }
 
 fn resolve(arch: &SeccompArch, name: &str) -> Result<u32, seccompiler::Error> {
@@ -229,4 +233,112 @@ impl From<ArgOp> for seccompiler::SeccompCmpOp {
             ArgOp::MaskedEq { mask } => Self::MaskedEq(mask),
         }
     }
+}
+
+fn build_rules<'a>(
+    target_arch: SeccompArch,
+    rules: impl Iterator<Item = &'a SeccompRule>,
+) -> seccompiler::Result<
+    std::collections::BTreeMap<i64, Vec<seccompiler::SeccompRule>>,
+> {
+    rules
+        .map(|s| s.to_seccompiler_structs(target_arch))
+        .collect::<Result<Vec<_>, _>>()
+        .and_then(|rules| {
+            rules
+                .into_iter()
+                .try_fold(
+                    std::collections::HashMap::<
+                        i64,
+                        Vec<seccompiler::SeccompRule>,
+                    >::new(),
+                    |mut acc, map| {
+                        for (k, v) in map {
+                            acc.entry(k).or_default().extend(v)
+                        }
+                        Ok(acc)
+                    },
+                )
+                .map(|acc| acc.into_iter().collect())
+        })
+}
+
+fn build_program(
+    target_arch: SeccompArch,
+    conf: &SeccompForArch,
+) -> seccompiler::Result<seccompiler::BpfProgram> {
+    build_rules(target_arch, conf.rules.iter())
+        .map(|rules| (conf, rules))
+        .and_then(|(c, rules)| {
+            seccompiler::SeccompFilter::new(
+                rules,
+                c.default_action.into(),
+                c.rules_action.into(),
+                target_arch.into(),
+            )
+            .and_then(TryInto::try_into)
+            .map_err(Into::into)
+        })
+}
+
+fn serialize_sock_filter<T: std::io::Write>(
+    out: &mut T,
+    filter: &seccompiler::sock_filter,
+) -> std::io::Result<()> {
+    out.write_all(&filter.code.to_le_bytes())?;
+    out.write_all(&[filter.jt, filter.jf])?;
+    out.write_all(&filter.k.to_le_bytes())?;
+    Ok(())
+}
+
+fn deserialize_sock_filter(buffer: &[u8]) -> seccompiler::sock_filter {
+    seccompiler::sock_filter {
+        code: u16::from_le_bytes([buffer[0], buffer[1]]),
+        jt: buffer[2],
+        jf: buffer[3],
+        k: u32::from_le_bytes([buffer[4], buffer[5], buffer[6], buffer[7]]),
+    }
+}
+
+#[derive(Debug)]
+pub enum CompileError {
+    Compile(seccompiler::Error),
+    Write(std::io::Error),
+}
+
+impl From<seccompiler::Error> for CompileError {
+    fn from(value: seccompiler::Error) -> Self {
+        Self::Compile(value)
+    }
+}
+
+impl From<std::io::Error> for CompileError {
+    fn from(value: std::io::Error) -> Self {
+        Self::Write(value)
+    }
+}
+
+pub fn compile(
+    target_arch: SeccompArch,
+    conf: &SeccompForArch,
+) -> Result<Vec<u8>, CompileError> {
+    build_program(target_arch, conf)
+        .map_err(Into::into)
+        .and_then(|program| {
+            let mut buffer = Vec::<u8>::new();
+            program
+                .into_iter()
+                .try_for_each(|program| {
+                    serialize_sock_filter(&mut buffer, &program)
+                        .map_err(Into::into)
+                })
+                .map(|_| buffer)
+        })
+}
+
+pub fn decompile(buffer: &[u8]) -> seccompiler::BpfProgram {
+    buffer
+        .chunks_exact(std::mem::size_of::<seccompiler::sock_filter>())
+        .map(deserialize_sock_filter)
+        .collect::<Vec<_>>()
 }

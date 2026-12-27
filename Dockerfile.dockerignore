@@ -9,6 +9,12 @@ bin/init/rinit/.cargo
 !bin/init/rinitlib
 bin/init/rinitlib/target
 bin/init/rinitlib/.cargo
+!bin/init/seccomp/lib
+bin/init/seccomp/lib/target
+bin/init/seccomp/lib/.cargo
+!bin/init/seccomp/bin
+bin/init/seccomp/bin/target
+bin/init/seccomp/bin/.cargo
 !bin/sshd
 bin/sshd/target
 bin/sshd/.cargo

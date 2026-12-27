@@ -2,7 +2,6 @@ mod actors;
 mod config;
 mod context;
 mod reaper;
-mod shared;
 
 async fn init(
     logger: std::sync::Arc<tokio::sync::Mutex<rinitlib::logger::KernelLogger>>,

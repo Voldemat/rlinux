@@ -32,6 +32,27 @@ RUN --mount=type=bind,from=linux-source,source=/linux,target=/linux \
     make -C /linux O=/build olddefconfig && \
     make -C /linux O=/build -j"$(nproc)" Image
 
+FROM rust:1.99.1-alpine AS seccomp-build
+WORKDIR /usr/local/app/seccomp/bin
+COPY ./bin/init/rinitlib/Cargo.toml \
+     ./bin/init/rinitlib/Cargo.lock /usr/local/app/rinitlib/
+COPY ./bin/init/seccomp/lib/Cargo.toml \
+     ./bin/init/seccomp/lib/Cargo.lock /usr/local/app/seccomp/lib/
+COPY ./bin/init/seccomp/bin/Cargo.toml \
+     ./bin/init/seccomp/bin/Cargo.lock ./
+RUN mkdir src && \
+    echo "fn main() {}" > ./src/main.rs && \
+    mkdir /usr/local/app/seccomp/lib/src && \
+    echo "fn main() {}" > /usr/local/app/seccomp/lib/src/lib.rs && \
+    mkdir /usr/local/app/rinitlib/src && \
+    echo "fn main() {}" > /usr/local/app/rinitlib/src/lib.rs && \
+    cargo build --release && \
+    cargo clean --release -p seccomp -p seccompiler -p rinitlib
+COPY ./bin/init/rinitlib/ /usr/local/app/rinitlib/
+COPY ./bin/init/seccomp/lib/ /usr/local/app/seccomp/lib/
+COPY ./bin/init/seccomp/bin/ ./
+RUN cargo build --release && mv ./target/release/seccompiler /main
+
 FROM rust:1.99.1-alpine AS bootstrap-selinux-build
 WORKDIR /usr/local/app/bootstrap-selinux
 COPY ./bin/init/bootstrap-selinux/Cargo.toml \
@@ -50,17 +71,22 @@ RUN cargo build --release && mv ./target/release/bootstrap-selinux /main
 
 FROM rust:1.99.1-alpine AS rinit-build
 WORKDIR /usr/local/app/rinit
-COPY ./bin/init/rinit/Cargo.toml \
-     ./bin/init/rinit/Cargo.lock ./
 COPY ./bin/init/rinitlib/Cargo.toml \
      ./bin/init/rinitlib/Cargo.lock /usr/local/app/rinitlib/
+COPY ./bin/init/seccomp/lib/Cargo.toml \
+     ./bin/init/seccomp/lib/Cargo.lock /usr/local/app/seccomp/lib/
+COPY ./bin/init/rinit/Cargo.toml \
+     ./bin/init/rinit/Cargo.lock ./
 RUN mkdir src && \
     echo "fn main() {}" > ./src/main.rs && \
     mkdir /usr/local/app/rinitlib/src && \
     echo "fn main() {}" > /usr/local/app/rinitlib/src/lib.rs && \
+    mkdir /usr/local/app/seccomp/lib/src && \
+    echo "fn main() {}" > /usr/local/app/seccomp/lib/src/lib.rs && \
     cargo build --release && \
-    cargo clean --release -p rinit -p rinitlib
+    cargo clean --release -p rinit -p rinitlib -p seccomp
 COPY ./bin/init/rinitlib/ /usr/local/app/rinitlib/
+COPY ./bin/init/seccomp/lib/ /usr/local/app/seccomp/lib/
 COPY ./bin/init/rinit/ ./
 RUN cargo build --release && mv ./target/release/rinit /main
 
@@ -94,7 +120,14 @@ COPY ./config/services/sshd/service.yaml /rootfs/etc/services/sshd.yaml
 COPY ./config/services/sshd/config.yaml /rootfs/etc/sshd/config.yaml
 RUN --mount=type=bind,source=./config/selinux/policy/,target=/policy/ \
     --mount=type=bind,source=./config/selinux/file_labels,target=/file_labels \
+    --mount=type=bind,source=./config/services/sshd/seccomp.yaml,target=/sshd-seccomp.yaml \
     --mount=type=bind,source=./tools/mktar.py,target=/mktar.py \
+    --mount=type=bind,from=seccomp-build,source=/main,target=/bin/seccompiler \
+    seccompiler \
+        --config-path=/sshd-seccomp.yaml \
+        --target-arch=aarch64 \
+        --output-path=/rootfs/etc/sshd/seccomp.cbpf \
+        --output-overwrite=false && \
     secilc -o /rootfs/selinux/policy -f /dev/null /policy/*.cil && \
     python3 /mktar.py /rootfs /file_labels | \
         mkfs.erofs --tar=f -T0 -L root /rootfs.img && \

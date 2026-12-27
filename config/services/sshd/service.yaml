@@ -5,7 +5,7 @@ spec:
     args: [/etc/sshd/config.yaml]
     env: {}
   chroot: null
-  seccomp: null
+  seccomp: /etc/sshd/seccomp.cbpf
   cgroup:
     cpu:
       weight: 1

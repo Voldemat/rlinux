@@ -1,5 +1,5 @@
 use crate::config::shared::{
-    cgroup::Cgroup, exec::Exec, namespaces::Namespaces, seccomp::Seccomp,
+    cgroup::Cgroup, exec::Exec, namespaces::Namespaces,
 };
 
 #[derive(Debug, serde::Deserialize)]
@@ -8,7 +8,7 @@ pub struct UnitSpec {
     pub exec: Exec,
     pub chroot: Option<std::path::PathBuf>,
     pub cgroup: Option<Cgroup>,
-    pub seccomp: Option<Seccomp>,
+    pub seccomp: Option<std::path::PathBuf>,
     pub namespaces: Namespaces,
 }
 
